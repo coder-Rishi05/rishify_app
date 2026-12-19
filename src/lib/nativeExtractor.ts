@@ -36,12 +36,47 @@ export interface RishifyExtractorPlugin {
 export const RishifyExtractor =
   registerPlugin<RishifyExtractorPlugin>('RishifyExtractor');
 
+declare global {
+  interface Window {
+    rishifyDesktop?: {
+      isDesktop: boolean;
+      search: RishifyExtractorPlugin['search'];
+      suggest: RishifyExtractorPlugin['suggest'];
+      resolve: RishifyExtractorPlugin['resolve'];
+      radio: RishifyExtractorPlugin['radio'];
+      playlist: RishifyExtractorPlugin['playlist'];
+    };
+  }
+}
+
+export function isDesktopApp(): boolean {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.rishifyDesktop?.isDesktop);
+  } catch {
+    return false;
+  }
+}
+
 export function isNativeApk(): boolean {
   try {
     return Capacitor.isNativePlatform();
   } catch {
     return false;
   }
+}
+
+export function isStandaloneApp(): boolean {
+  return isNativeApk() || isDesktopApp();
+}
+
+export function getOnDeviceExtractor(): RishifyExtractorPlugin | null {
+  if (isDesktopApp() && window.rishifyDesktop) {
+    return window.rishifyDesktop;
+  }
+  if (isNativeApk()) {
+    return RishifyExtractor;
+  }
+  return null;
 }
 
 function parseLrc(lrc: string | null): SyncedLyricLine[] {

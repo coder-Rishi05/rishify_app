@@ -8,7 +8,7 @@ import {
   type HealthResponse,
 } from '../lib/api';
 
-import { isNativeApk } from '../lib/nativeExtractor';
+import { isStandaloneApp } from '../lib/nativeExtractor';
 
 type AuthStatus = 'checking' | 'locked' | 'authenticated';
 
@@ -35,8 +35,8 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set) => ({
-  // Zero-login standalone APK: always start authenticated on native Android!
-  authStatus: isNativeApk()
+  // Zero-login standalone app (Android APK & Windows EXE): start authenticated!
+  authStatus: isStandaloneApp()
     ? 'authenticated'
     : getStoredPassphrase()
       ? 'checking'
@@ -50,7 +50,7 @@ export const useUiStore = create<UiState>((set) => ({
   health: null,
 
   initAuth: async () => {
-    if (isNativeApk()) {
+    if (isStandaloneApp()) {
       set({ authStatus: 'authenticated', authError: null });
       return;
     }

@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+/**
+ * Zero-server IPC bridge for Rishify Windows Desktop app.
+ * Calls run inside Electron's Node main process (no CORS, no Cloudflare Worker, no login).
+ */
+contextBridge.exposeInMainWorld('rishifyDesktop', {
+  isDesktop: true,
+  search: (opts) => ipcRenderer.invoke('rishify:search', opts),
+  suggest: (opts) => ipcRenderer.invoke('rishify:suggest', opts),
+  resolve: (opts) => ipcRenderer.invoke('rishify:resolve', opts),
+  radio: (opts) => ipcRenderer.invoke('rishify:radio', opts),
+  playlist: (opts) => ipcRenderer.invoke('rishify:playlist', opts),
+});

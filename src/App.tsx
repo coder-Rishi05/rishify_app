@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { PassphraseGate } from './components/auth/PassphraseGate';
 import { Companion } from './components/companion/Companion';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -15,6 +15,7 @@ import { RishifyMark } from './components/splash/RishifyMark';
 import { Splash } from './components/splash/Splash';
 import { useMediaSession } from './lib/hooks/useMediaSession';
 import { useShortcuts } from './lib/hooks/useShortcuts';
+import { isDesktopApp } from './lib/nativeExtractor';
 import { bindAndroidBackButton, hideNativeSplash } from './lib/nativeShell';
 import { Home } from './routes/Home';
 import { Library } from './routes/Library';
@@ -69,8 +70,10 @@ function AuthenticatedDeck() {
     });
   }, [paletteOpen]);
 
+  const Router = isDesktopApp() ? HashRouter : BrowserRouter;
+
   return (
-    <BrowserRouter>
+    <Router>
       <div className="h-screen bg-[var(--bg-base)] text-[var(--text)] flex overflow-hidden">
         <Sidebar />
         <div className="flex-1 flex flex-col min-w-0 lg:m-2 lg:rf-panel overflow-hidden">
@@ -103,7 +106,7 @@ function AuthenticatedDeck() {
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Companion appReady={true} />
       </div>
-    </BrowserRouter>
+    </Router>
   );
 }
 

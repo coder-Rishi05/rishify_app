@@ -1,9 +1,10 @@
 import type { TrackDTO, TrackKind } from '../types/track';
 import {
-  RishifyExtractor,
   fetchLyricsDirect,
   fetchSponsorBlockDirect,
-  isNativeApk,
+  getOnDeviceExtractor,
+  isDesktopApp,
+  isStandaloneApp,
 } from './nativeExtractor';
 
 const PASSPHRASE_KEY = 'rishify_passphrase';
@@ -144,14 +145,15 @@ async function request<T>(path: string, init: RequestInit = {}, includeAuth = tr
 
 export const api = {
   checkHealth: async (): Promise<HealthResponse> => {
-    if (isNativeApk()) {
+    if (isStandaloneApp()) {
+      const mode = isDesktopApp() ? 'electron-local' : 'newpipe-native';
       return {
         ok: true,
         canaryAge: 0,
         canaryOk: true,
         staleClients: [],
         kvBound: false,
-        clients: { onDevice: { mode: 'newpipe-native', status: 'ok' } },
+        clients: { onDevice: { mode, status: 'ok' } },
         oauthEnabled: false,
       };
     }
@@ -159,7 +161,7 @@ export const api = {
   },
 
   verifyAuth: async (): Promise<AuthVerifyResponse> => {
-    if (isNativeApk()) {
+    if (isStandaloneApp()) {
       return { ok: true, oauthEnabled: false };
     }
     return request<AuthVerifyResponse>('/api/auth/verify', {}, true);
@@ -170,8 +172,9 @@ export const api = {
     mode: 'audio' | 'video' = 'audio',
     options?: { fresh?: boolean; excludeClients?: string[]; preferMuxed?: boolean },
   ): Promise<ResolveResponse> => {
-    if (isNativeApk()) {
-      return RishifyExtractor.resolve({
+    const local = getOnDeviceExtractor();
+    if (local) {
+      return local.resolve({
         videoId,
         mode,
         preferMuxed: options?.preferMuxed,
@@ -198,8 +201,9 @@ export const api = {
     params: { q: string; type?: TrackKind; limit?: number; cursor?: string },
     signal?: AbortSignal,
   ): Promise<SearchResponse> => {
-    if (isNativeApk()) {
-      return RishifyExtractor.search(params);
+    const local = getOnDeviceExtractor();
+    if (local) {
+      return local.search(params);
     }
     const qs = new URLSearchParams();
     if (params.q) qs.set('q', params.q);
@@ -210,8 +214,9 @@ export const api = {
   },
 
   suggest: async (q: string, signal?: AbortSignal): Promise<SuggestResponse> => {
-    if (isNativeApk()) {
-      return RishifyExtractor.suggest({ q });
+    const local = getOnDeviceExtractor();
+    if (local) {
+      return local.suggest({ q });
     }
     const qs = new URLSearchParams({ q });
     return request<SuggestResponse>(`/api/suggest?${qs.toString()}`, { signal }, true);
@@ -222,8 +227,9 @@ export const api = {
     options?: { exclude?: string[]; limit?: number },
     signal?: AbortSignal,
   ): Promise<RadioResponse> => {
-    if (isNativeApk()) {
-      return RishifyExtractor.radio({
+    const local = getOnDeviceExtractor();
+    if (local) {
+      return local.radio({
         videoId,
         exclude: options?.exclude,
         limit: options?.limit,
@@ -256,8 +262,9 @@ export const api = {
     urlOrId: string,
     signal?: AbortSignal,
   ): Promise<PlaylistImportResponse> => {
-    if (isNativeApk()) {
-      return RishifyExtractor.playlist({ url: urlOrId });
+    const local = getOnDeviceExtractor();
+    if (local) {
+      return local.playlist({ url: urlOrId });
     }
     const qs = new URLSearchParams({ url: urlOrId });
     return request<PlaylistImportResponse>(`/api/playlist?${qs.toString()}`, { signal }, true);

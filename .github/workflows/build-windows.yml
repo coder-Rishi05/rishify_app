@@ -1,0 +1,55 @@
+name: Build Rishify Windows EXE
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Install Electron & youtubei.js
+        run: npm install --no-save electron electron-builder youtubei.js
+
+      - name: Configure electron-builder package metadata
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $pkg | Add-Member -NotePropertyName main -NotePropertyValue "electron/main.cjs" -Force
+          $pkg | Add-Member -NotePropertyName build -NotePropertyValue @{
+            appId = "com.rishify.desktop"
+            productName = "Rishify"
+            directories = @{ output = "release" }
+            files = @("dist/**/*", "electron/**/*", "node_modules/youtubei.js/**/*")
+            win = @{
+              target = @("portable")
+              artifactName = "Rishify.exe"
+            }
+          } -Force
+          $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding UTF8
+
+      - name: Build portable Windows EXE
+        run: npx electron-builder --win portable --x64
+
+      - name: Upload Rishify Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: rishify-windows-exe
+          path: release/Rishify.exe
+          retention-days: 30
