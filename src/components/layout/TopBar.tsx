@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   WifiOff,
 } from 'lucide-react';
+import { isStandaloneApp } from '../../lib/nativeExtractor';
 import { pwaController } from '../../lib/pwa';
 import { usePlayerStore } from '../../store/player';
 import { useThemeStore } from '../../store/theme';
@@ -52,12 +53,12 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
     sleepTimerMode !== 'off';
 
   return (
-    <header className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] px-4 lg:px-5 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2 lg:hidden">
-        <span className="text-[var(--accent)] flex items-center">
+    <header className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 max-w-full overflow-hidden">
+      <div className="flex items-center gap-1.5 min-w-0 lg:hidden">
+        <span className="text-[var(--accent)] flex items-center shrink-0">
           <RishifyMark size={20} live={isPlaying} staticMark={!isPlaying} pixel={isPixel} />
         </span>
-        <span className="font-bold text-base tracking-tight text-[var(--text)] lowercase">
+        <span className="font-bold text-sm sm:text-base tracking-tight text-[var(--text)] lowercase truncate">
           rishify
         </span>
       </div>
@@ -81,10 +82,10 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {!isOnline && (
           <div
-            className="inline-flex items-center gap-1.5 border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-500"
+            className="inline-flex items-center gap-1.5 border border-amber-500/30 bg-amber-500/10 px-2 sm:px-2.5 py-1 text-xs text-amber-500"
             style={{ borderRadius: 'var(--radius-md)' }}
           >
             <WifiOff className="h-3.5 w-3.5" />
@@ -127,7 +128,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
             type="button"
             onClick={() => void pwaController.promptInstall()}
             aria-label="Install Rishify app"
-            className="inline-flex items-center gap-1.5 border border-[var(--accent)]/40 bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 px-2.5 py-1 text-xs font-medium text-[var(--accent)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 border border-[var(--accent)]/40 bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 px-2 sm:px-2.5 py-1 text-xs font-medium text-[var(--accent)] transition-colors cursor-pointer"
             style={{ borderRadius: 'var(--radius-md)' }}
           >
             <Download className="h-3.5 w-3.5" />
@@ -140,7 +141,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           onClick={() => navigate('/settings?tab=appearance')}
           aria-label="Appearance and themes"
           title="Themes"
-          className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2.5 py-1 text-xs text-[var(--text-2)] transition-colors cursor-pointer lg:hidden"
+          className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1 text-xs text-[var(--text-2)] transition-colors cursor-pointer lg:hidden"
           style={{ borderRadius: 'var(--radius-md)' }}
         >
           <Palette className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -151,7 +152,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           onClick={toggleNowPlayingOpen}
           aria-label="Open now playing and lyrics"
           aria-expanded={nowPlayingOpen}
-          className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 border px-2 sm:px-2.5 py-1 text-xs transition-colors cursor-pointer ${
             nowPlayingOpen
               ? 'border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]'
               : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-2)]'
@@ -167,7 +168,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           onClick={toggleEqOpen}
           aria-label="Open equalizer and audio effects"
           aria-expanded={eqOpen}
-          className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 border px-2 sm:px-2.5 py-1 text-xs transition-colors cursor-pointer ${
             eqOpen || hasAudioFx
               ? 'border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]'
               : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-2)]'
@@ -183,7 +184,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           onClick={toggleQueueOpen}
           aria-label="Open queue"
           aria-expanded={queueOpen}
-          className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 border px-2 sm:px-2.5 py-1 text-xs transition-colors cursor-pointer ${
             queueOpen
               ? 'border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]'
               : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-2)]'
@@ -195,16 +196,18 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           {queueLen > 0 && <span className="tabular-nums text-[11px]">{queueLen}</span>}
         </button>
 
-        <button
-          type="button"
-          onClick={lock}
-          className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2.5 py-1 text-xs text-[var(--text-2)] transition-colors cursor-pointer"
-          style={{ borderRadius: 'var(--radius-md)' }}
-          title="Lock session"
-          aria-label="Lock session"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-        </button>
+        {!isStandaloneApp() && (
+          <button
+            type="button"
+            onClick={lock}
+            className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1 text-xs text-[var(--text-2)] transition-colors cursor-pointer"
+            style={{ borderRadius: 'var(--radius-md)' }}
+            title="Lock session"
+            aria-label="Lock session"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </header>
   );

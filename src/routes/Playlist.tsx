@@ -192,7 +192,7 @@ export function Playlist() {
                 autoFocus
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="rounded-xl bg-[var(--bg-base)] border border-[var(--border)] px-3 py-1.5 text-xl font-bold text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                className="min-w-0 flex-1 rounded-xl bg-[var(--bg-base)] border border-[var(--border)] px-3 py-1.5 text-xl font-bold text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
               />
               <button
                 type="submit"

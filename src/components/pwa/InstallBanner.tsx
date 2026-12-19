@@ -19,7 +19,7 @@ export function InstallBanner() {
     return (
       <div
         role="status"
-        className="fixed right-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-24 z-50 flex items-center gap-3 rounded-xl border border-[var(--accent)]/40 bg-[#121814]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
+        className="fixed left-4 sm:left-auto right-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-24 z-50 flex items-center justify-between gap-3 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--accent)]/40 bg-[#121814]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
       >
         <RefreshCw className="h-4 w-4 text-[var(--accent)] shrink-0" />
         <span>New version ready</span>

@@ -14,6 +14,9 @@ import { useThemeStore } from '../../store/theme';
 
 const SPEED_MS = { slow: 45, normal: 28, fast: 14, instant: 0 } as const;
 
+const clamp = (val: number, min: number, max: number) =>
+  min <= max ? Math.min(Math.max(val, min), max) : min;
+
 function fillTokens(text: string, displayName: string, extra?: Record<string, string | number>) {
   const name = displayName.trim() || 'friend';
   let out = text.replace(/\{name\}/g, name);
@@ -138,7 +141,12 @@ export function Companion({ appReady }: { appReady: boolean }) {
   const [typedCount, setTypedCount] = useState(0);
   const [nameDraft, setNameDraft] = useState(settings.displayName);
   const [isTour, setIsTour] = useState(false);
+  const [bubbleAlign, setBubbleAlign] = useState<{ horizontal: 'left' | 'right'; vertical: 'top' | 'bottom' }>({
+    horizontal: 'right',
+    vertical: 'top',
+  });
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number; moved: boolean } | null>(null);
   const reactionTimerRef = useRef<number | null>(null);
   const bubbleTimerRef = useRef<number | null>(null);
@@ -352,16 +360,96 @@ export function Companion({ appReady }: { appReady: boolean }) {
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
+  // Strict viewport boundary clamping using the actual rendered container bounds
+  const updateBubbleAlign = (rect: DOMRect) => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    setBubbleAlign({
+      horizontal: centerX < vw / 2 ? 'left' : 'right',
+      vertical: centerY < vh * 0.42 ? 'bottom' : 'top',
+    });
+  };
+
+  const clampOffset = (ox: number, oy: number) => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isDesktop = vw >= 1024;
+    const edgePad = 8;
+    const topReserve = 60;
+    const bottomReserve = isDesktop
+      ? hasQueue
+        ? 96
+        : 12
+      : hasQueue
+        ? 132
+        : 68;
+
+    const el = containerRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      // Base (untranslated) bounding box
+      const baseLeft = rect.left - settings.offsetX;
+      const baseTop = rect.top - settings.offsetY;
+      const w = rect.width;
+      const h = rect.height;
+
+      const minX = edgePad - baseLeft;
+      const maxX = vw - edgePad - w - baseLeft;
+      const minY = topReserve - baseTop;
+      const maxY = vh - bottomReserve - h - baseTop;
+
+      return {
+        x: Math.round(clamp(ox, minX, maxX)),
+        y: Math.round(clamp(oy, minY, maxY)),
+      };
+    }
+
+    const spriteSize = (manifest?.frameWidth ?? 32) * settings.scale;
+    const maxTravelX = Math.max(0, vw - spriteSize - edgePad * 2);
+    const maxTravelY = Math.max(0, vh - spriteSize - topReserve - bottomReserve - 18);
+
+    const minX = settings.anchor === 'bottom-left' ? 0 : -maxTravelX;
+    const maxX = settings.anchor === 'bottom-left' ? maxTravelX : 0;
+    const minY = settings.anchor === 'top-right' ? 0 : -maxTravelY;
+    const maxY = settings.anchor === 'top-right' ? maxTravelY : 0;
+
+    return {
+      x: Math.round(clamp(ox, minX, maxX)),
+      y: Math.round(clamp(oy, minY, maxY)),
+    };
+  };
+
+  // Re-clamp on viewport resize, scale change, anchor change, or player bar toggle
+  useEffect(() => {
+    if (!manifest || !settings.enabled) return;
+    const reclamp = () => {
+      const clamped = clampOffset(settings.offsetX, settings.offsetY);
+      if (clamped.x !== settings.offsetX || clamped.y !== settings.offsetY) {
+        settings.update({ offsetX: clamped.x, offsetY: clamped.y });
+      }
+      if (containerRef.current) {
+        updateBubbleAlign(containerRef.current.getBoundingClientRect());
+      }
+    };
+    reclamp();
+    window.addEventListener('resize', reclamp);
+    return () => window.removeEventListener('resize', reclamp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manifest, settings.enabled, settings.scale, settings.anchor, hasQueue, settings.offsetX, settings.offsetY]);
+
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
       dragRef.current.moved = true;
-      settings.update({
-        offsetX: Math.round(dragRef.current.baseX + dx),
-        offsetY: Math.round(dragRef.current.baseY + dy),
-      });
+      const clamped = clampOffset(dragRef.current.baseX + dx, dragRef.current.baseY + dy);
+      settings.update({ offsetX: clamped.x, offsetY: clamped.y });
+      if (containerRef.current) {
+        updateBubbleAlign(containerRef.current.getBoundingClientRect());
+      }
     }
   };
 
@@ -397,6 +485,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
     <>
       {/* Draggable sprite + cloud bubble */}
       <div
+        ref={containerRef}
         className={`fixed z-30 select-none touch-none ${anchorClass} group`}
         style={{
           transform: `translate(${settings.offsetX}px, ${settings.offsetY}px)`,
@@ -411,7 +500,9 @@ export function Companion({ appReady }: { appReady: boolean }) {
             role="status"
             aria-live="polite"
             onClick={() => setBubbleText(null)}
-            className="mb-2 max-w-[230px] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text)] cursor-pointer rishify-surface-enter"
+            className={`absolute w-max max-w-[min(220px,calc(100vw-24px))] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text)] cursor-pointer rishify-surface-enter ${
+              bubbleAlign.vertical === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'
+            } ${bubbleAlign.horizontal === 'left' ? 'left-0' : 'right-0'}`}
             style={{
               backgroundColor: 'var(--surface-container-high)',
               border: 'var(--border-width) solid var(--accent)',
@@ -537,7 +628,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
                       placeholder="Your name..."
-                      className="flex-1 bg-[var(--bg-base)] border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)]"
+                      className="min-w-0 flex-1 bg-[var(--bg-base)] border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)]"
                       style={{ borderRadius: isPixel ? '0px' : 'var(--radius-sm)' }}
                     />
                     <button

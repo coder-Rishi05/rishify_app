@@ -1,5 +1,6 @@
 import type { EngineStatus, RepeatMode, TrackDTO } from '../types/track';
 import { api, ApiError } from './api';
+import { isStandaloneApp } from './nativeExtractor';
 import { AudioGraph, EQ_FREQUENCIES, EQ_PRESETS, type DeckId } from './audioGraph';
 import {
   getOfflineBlob,
@@ -202,7 +203,11 @@ function applyPitchPreserve(el: HTMLAudioElement, rate: number): void {
 
 function createAudioElement(): HTMLAudioElement {
   const el = document.createElement('audio');
-  el.crossOrigin = 'anonymous';
+  // Direct googlevideo.com URLs in standalone APK/Desktop do NOT send CORS headers.
+  // Setting crossOrigin='anonymous' causes WebView to block every stream and auto-skip.
+  if (!isStandaloneApp()) {
+    el.crossOrigin = 'anonymous';
+  }
   el.preload = 'auto';
   applyPitchPreserve(el, 1);
   return el;
@@ -298,6 +303,11 @@ class AudioEngine {
 
   constructor() {
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.graph.setEQGains(this.prefs.eqGains);
     this.applyPlaybackRate();
 
@@ -423,6 +433,11 @@ class AudioEngine {
   private ensureGraphConnected(): void {
     this.graph.attachDecks(this.decks.A, this.decks.B);
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.graph.setEQGains(this.prefs.eqGains);
     this.applyNormPreGain(0.02);
     this.decks.A.muted = this.prefs.muted;
@@ -1043,6 +1058,11 @@ class AudioEngine {
   public setVolume(volume: number): void {
     this.prefs = { ...this.prefs, volume: clamp(volume, 0, 1), muted: volume > 0 ? false : this.prefs.muted };
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.decks.A.muted = this.prefs.muted;
     this.decks.B.muted = this.prefs.muted;
     savePrefs(this.prefs);
@@ -1052,6 +1072,11 @@ class AudioEngine {
   public toggleMute(): void {
     this.prefs = { ...this.prefs, muted: !this.prefs.muted };
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.decks.A.muted = this.prefs.muted;
     this.decks.B.muted = this.prefs.muted;
     savePrefs(this.prefs);
@@ -1170,6 +1195,11 @@ class AudioEngine {
       this.sleepIntervalId = null;
     }
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.sleepTimerMode = 'end-of-track';
     this.sleepTimerEndsAt = null;
     this.sleepRemainingSec = null;
@@ -1186,6 +1216,11 @@ class AudioEngine {
     this.sleepTimerEndsAt = null;
     this.sleepRemainingSec = null;
     this.graph.setMasterVolume(this.prefs.volume, this.prefs.muted);
+    if (isStandaloneApp()) {
+      const targetVol = this.prefs.muted ? 0 : this.prefs.volume;
+      this.decks.A.volume = targetVol;
+      this.decks.B.volume = targetVol;
+    }
     this.emit();
   }
 

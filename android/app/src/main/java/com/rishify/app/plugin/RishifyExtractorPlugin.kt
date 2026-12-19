@@ -208,9 +208,14 @@ class RishifyExtractorPlugin : Plugin() {
                         itag = bestVideo.itag
                     }
                 } else {
+                    // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView compatibility
                     val bestAudio = info.audioStreams
                         .filter { it.content.isNotEmpty() }
-                        .sortedByDescending { it.averageBitrate }
+                        .sortedWith(
+                            compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> {
+                                it.itag == 140 || (it.format?.mimeType?.contains("mp4", ignoreCase = true) == true)
+                            }.thenByDescending { it.averageBitrate }
+                        )
                         .firstOrNull()
                     if (bestAudio != null) {
                         streamUrl = bestAudio.content
@@ -218,7 +223,10 @@ class RishifyExtractorPlugin : Plugin() {
                         bitrate = bestAudio.averageBitrate * 1000
                         itag = bestAudio.itag
                     } else {
-                        val fallbackMuxed = info.videoStreams.firstOrNull { it.content.isNotEmpty() }
+                        val fallbackMuxed = info.videoStreams
+                            .filter { it.content.isNotEmpty() }
+                            .sortedByDescending { it.itag == 18 }
+                            .firstOrNull()
                         if (fallbackMuxed != null) {
                             streamUrl = fallbackMuxed.content
                             mime = fallbackMuxed.format?.mimeType ?: "video/mp4"

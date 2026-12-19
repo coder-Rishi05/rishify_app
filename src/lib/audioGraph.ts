@@ -1,4 +1,5 @@
 import { clamp } from './format';
+import { isStandaloneApp } from './nativeExtractor';
 
 export const EQ_FREQUENCIES = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
@@ -120,6 +121,9 @@ export class AudioGraph {
   }
 
   private ensureDeckAttached(id: DeckId, el: HTMLAudioElement, initialGain: number): void {
+    // In standalone APK/Desktop, direct googlevideo.com streams lack CORS headers.
+    // Routing them through createMediaElementSource would silence output in WebView/Chromium.
+    if (isStandaloneApp()) return;
     if (!this.ctx || !this.rawAnalyser) return;
     if (this.sources.has(el)) return;
 

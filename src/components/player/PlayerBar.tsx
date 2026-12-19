@@ -92,7 +92,7 @@ export function PlayerBar() {
       {errorToast && (
         <div
           role="status"
-          className="fixed right-4 bottom-36 lg:bottom-24 z-50 flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-[var(--surface)]/95 backdrop-blur px-3.5 py-2 text-xs text-amber-200 shadow-xl"
+          className="fixed left-4 sm:left-auto right-4 bottom-36 lg:bottom-24 z-50 flex items-center justify-between gap-2.5 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-500/30 bg-[var(--surface)]/95 backdrop-blur px-3.5 py-2 text-xs text-amber-200 shadow-xl"
         >
           <span>{errorToast}</span>
           <button
@@ -107,7 +107,10 @@ export function PlayerBar() {
       )}
 
       {/* Mobile Player Bar (64px height, thin seek strip on top, 40px art) */}
-      <div className="lg:hidden fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 bg-[#121212]/95 backdrop-blur border-t border-[var(--border)]">
+      <div
+        className="lg:hidden fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 bg-[var(--bg-elev)]/95 border-t border-[var(--border)] overflow-hidden"
+        style={{ backdropFilter: 'saturate(180%) blur(20px)' }}
+      >
         <SeekBar
           currentTime={currentTime}
           duration={duration}
@@ -115,13 +118,13 @@ export function PlayerBar() {
           onSeek={seek}
           variant="strip"
         />
-        <div className="h-16 px-3 flex items-center justify-between gap-3">
+        <div className="h-16 px-2.5 sm:px-3 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => navigate(`/video/${encodeURIComponent(currentTrack.id)}?t=${Math.floor(currentTime)}`)}
             aria-label="Watch video mode"
             title="Switch to Video Mode"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer shrink-0"
           >
             <Film className="h-4 w-4" />
           </button>
@@ -140,7 +143,7 @@ export function PlayerBar() {
                 iconClassName="h-5 w-5 text-[var(--text-3)]"
               />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-[var(--text)] truncate">{currentTrack.title}</p>
               <p className="text-xs text-[var(--text-2)] truncate">
                 {currentTrack.artist}
@@ -149,13 +152,13 @@ export function PlayerBar() {
             </div>
           </button>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <button
               type="button"
               onClick={toggleNowPlayingOpen}
               aria-label="Toggle now playing and lyrics"
               aria-expanded={nowPlayingOpen}
-              className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`hidden sm:flex h-9 w-9 rounded-full items-center justify-center transition-colors cursor-pointer ${
                 nowPlayingOpen ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >
@@ -176,7 +179,7 @@ export function PlayerBar() {
               onClick={toggleEqOpen}
               aria-label="Toggle audio studio controls"
               aria-expanded={eqOpen}
-              className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`hidden sm:flex h-9 w-9 rounded-full items-center justify-center transition-colors cursor-pointer ${
                 eqOpen || hasAudioFx ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >
@@ -187,7 +190,7 @@ export function PlayerBar() {
               onClick={toggleQueueOpen}
               aria-label="Toggle queue"
               aria-expanded={queueOpen}
-              className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`hidden sm:flex h-9 w-9 rounded-full items-center justify-center transition-colors cursor-pointer ${
                 queueOpen ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >

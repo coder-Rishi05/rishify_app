@@ -80,7 +80,7 @@ function AuthenticatedDeck() {
           <TopBar onOpenCommandPalette={() => setPaletteOpen(true)} />
           <main
             id="main-scroll"
-            className={`flex-1 overflow-y-auto p-4 lg:p-7 ${
+            className={`flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 lg:p-7 ${
               hasQueue ? 'pb-40 lg:pb-28' : 'pb-24 lg:pb-8'
             }`}
           >

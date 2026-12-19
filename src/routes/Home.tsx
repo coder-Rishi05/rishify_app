@@ -395,7 +395,7 @@ export function Home() {
               <span>Dead-Track Probe</span>
             </button>
 
-            <form onSubmit={handlePlayCustom} className="flex items-center gap-2">
+            <form onSubmit={handlePlayCustom} className="flex items-center gap-2 w-full sm:w-auto">
               <input
                 id="custom-video-id"
                 name="videoId"
@@ -403,11 +403,11 @@ export function Home() {
                 value={customId}
                 onChange={(e) => setCustomId(e.target.value)}
                 placeholder="Direct videoId..."
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg-base)] px-3 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)] w-40"
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg-base)] px-3 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)] min-w-0 flex-1 sm:flex-initial sm:w-40"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text)] cursor-pointer"
+                className="rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text)] cursor-pointer shrink-0"
               >
                 Play ID
               </button>

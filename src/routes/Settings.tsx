@@ -297,7 +297,7 @@ export function Settings() {
             </div>
           </section>
 
-          <section className="rf-panel p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+          <section className="rf-panel p-3.5 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-2">
               <label className="text-xs font-semibold text-[var(--text-2)]">Font pack</label>
               <select
@@ -343,7 +343,7 @@ export function Settings() {
                     key={d}
                     type="button"
                     onClick={() => themeStore.updateAppearance({ density: d })}
-                    className={`py-2 text-xs font-semibold capitalize border cursor-pointer ${
+                    className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold capitalize border cursor-pointer truncate ${
                       themeStore.density === d
                         ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
                         : 'bg-[var(--surface)] text-[var(--text-2)] border-[var(--border)]'
@@ -364,7 +364,7 @@ export function Settings() {
                     key={s}
                     type="button"
                     onClick={() => themeStore.updateAppearance({ surfaceStyle: s })}
-                    className={`py-2 text-xs font-semibold capitalize border cursor-pointer ${
+                    className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold capitalize border cursor-pointer truncate ${
                       themeStore.surfaceStyle === s
                         ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
                         : 'bg-[var(--surface)] text-[var(--text-2)] border-[var(--border)]'
@@ -385,7 +385,7 @@ export function Settings() {
                     key={m}
                     type="button"
                     onClick={() => themeStore.updateAppearance({ motion: m })}
-                    className={`py-2 text-xs font-semibold capitalize border cursor-pointer ${
+                    className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold capitalize border cursor-pointer truncate ${
                       themeStore.motion === m
                         ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
                         : 'bg-[var(--surface)] text-[var(--text-2)] border-[var(--border)]'
@@ -406,7 +406,7 @@ export function Settings() {
                     key={s}
                     type="button"
                     onClick={() => themeStore.updateAppearance({ startupAnimation: s })}
-                    className={`py-2 text-xs font-semibold capitalize border cursor-pointer ${
+                    className={`py-2 px-1.5 text-[11px] sm:text-xs font-semibold capitalize border cursor-pointer truncate ${
                       themeStore.startupAnimation === s
                         ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
                         : 'bg-[var(--surface)] text-[var(--text-2)] border-[var(--border)]'

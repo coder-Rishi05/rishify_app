@@ -266,7 +266,7 @@ export function NowPlaying() {
                   value={queryTitle}
                   onChange={(e) => setQueryTitle(e.target.value)}
                   placeholder="Track title..."
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                 />
                 <input
                   id="lyrics-query-artist"
@@ -275,7 +275,7 @@ export function NowPlaying() {
                   value={queryArtist}
                   onChange={(e) => setQueryArtist(e.target.value)}
                   placeholder="Artist..."
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                 />
                 <button
                   type="submit"

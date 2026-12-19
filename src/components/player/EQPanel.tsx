@@ -330,12 +330,12 @@ export function EQPanel() {
           </div>
 
           {/* 10 Vertical Band Sliders */}
-          <div className="grid grid-cols-10 gap-1 pt-1">
+          <div className="grid grid-cols-10 gap-0.5 sm:gap-1 pt-1">
             {EQ_FREQUENCIES.map((freq, idx) => {
               const gain = eqGains[idx] ?? 0;
               return (
-                <div key={freq} className="flex flex-col items-center gap-1.5">
-                  <span className="text-[10px] font-mono tabular-nums text-[var(--text-2)]">
+                <div key={freq} className="flex flex-col items-center gap-1.5 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] font-mono tabular-nums text-[var(--text-2)]">
                     {gain > 0 ? `+${gain}` : gain}
                   </span>
                   <div className="h-28 flex items-center justify-center">
@@ -365,7 +365,7 @@ export function EQPanel() {
                       className="h-24 w-5 accent-[var(--accent)] cursor-pointer"
                     />
                   </div>
-                  <span className="text-[10px] font-mono text-[var(--text-3)]">
+                  <span className="text-[9px] sm:text-[10px] font-mono text-[var(--text-3)]">
                     {formatBandLabel(freq)}
                   </span>
                 </div>
