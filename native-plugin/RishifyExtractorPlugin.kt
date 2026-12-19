@@ -14,14 +14,25 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * On-device NewPipeExtractor bridge for Rishify APK.
+ * On-device NewPipeExtractor bridge for Rishify APK with built-in 127.0.0.1 loopback stream proxy.
  * Runs 100% on the user's phone with their own IP — ZERO server, ZERO Cloudflare limit, ZERO login.
+ * The loopback proxy strips WebView Origin/Referer headers, caps Range spans to avoid googlevideo 403s,
+ * and adds Access-Control-Allow-Origin: * so <audio> streams reliably on every Android device.
  */
 @CapacitorPlugin(name = "RishifyExtractor")
 class RishifyExtractorPlugin : Plugin() {
@@ -31,16 +42,37 @@ class RishifyExtractorPlugin : Plugin() {
     override fun load() {
         super.load()
         ensureInitialized()
+        ensureProxyRunning()
     }
 
+    data class ProxyEntry(
+        val url: String,
+        val mime: String,
+        val userAgent: String,
+        val createdAt: Long = System.currentTimeMillis()
+    )
+
     companion object {
+        private const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+        private const val MAX_RANGE_CHUNK = 524_288L // 512 KiB
+
         @Volatile
         private var initialized = false
+
+        @Volatile
+        private var proxyPort = 0
+
+        @Volatile
+        private var proxyStarted = false
+
+        private val proxyEntries = ConcurrentHashMap<String, ProxyEntry>()
+        private val proxyExecutor = Executors.newCachedThreadPool()
 
         private val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .build()
         }
@@ -56,10 +88,7 @@ class RishifyExtractorPlugin : Plugin() {
                             values.forEach { value -> builder.addHeader(key, value) }
                         }
                         if (request.headers()["User-Agent"].isNullOrEmpty()) {
-                            builder.header(
-                                "User-Agent",
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-                            )
+                            builder.header("User-Agent", DESKTOP_UA)
                         }
                         val data = request.dataToSend()
                         val method = request.httpMethod()
@@ -81,6 +110,167 @@ class RishifyExtractorPlugin : Plugin() {
                     }
                 })
                 initialized = true
+            }
+        }
+
+        private fun ensureProxyRunning() {
+            if (proxyStarted && proxyPort > 0) return
+            synchronized(this) {
+                if (proxyStarted && proxyPort > 0) return
+                try {
+                    val server = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+                    proxyPort = server.localPort
+                    proxyStarted = true
+                    proxyExecutor.execute {
+                        while (!server.isClosed) {
+                            try {
+                                val client = server.accept()
+                                proxyExecutor.execute { handleProxyClient(client) }
+                            } catch (_: Exception) {
+                                // continue accepting
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    proxyStarted = false
+                    proxyPort = 0
+                }
+            }
+        }
+
+        private fun registerProxyStream(url: String, mime: String, ua: String = DESKTOP_UA): String {
+            ensureProxyRunning()
+            if (proxyPort <= 0) return url
+
+            // Prune entries older than 2 hours
+            val cutoff = System.currentTimeMillis() - 7_200_000L
+            proxyEntries.entries.removeIf { it.value.createdAt < cutoff }
+
+            val id = UUID.randomUUID().toString().replace("-", "")
+            proxyEntries[id] = ProxyEntry(url = url, mime = mime, userAgent = ua)
+            return "http://127.0.0.1:$proxyPort/stream?id=$id"
+        }
+
+        private fun writeSimpleResponse(out: OutputStream, statusLine: String, body: String) {
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            val headers =
+                "HTTP/1.1 $statusLine\r\n" +
+                    "Content-Type: text/plain; charset=utf-8\r\n" +
+                    "Content-Length: ${bytes.size}\r\n" +
+                    "Access-Control-Allow-Origin: *\r\n" +
+                    "Connection: close\r\n\r\n"
+            out.write(headers.toByteArray(Charsets.US_ASCII))
+            out.write(bytes)
+            out.flush()
+        }
+
+        private fun handleProxyClient(socket: Socket) {
+            socket.use { sock ->
+                try {
+                    sock.soTimeout = 30_000
+                    val reader = BufferedReader(InputStreamReader(sock.getInputStream()))
+                    val out = sock.getOutputStream()
+
+                    val requestLine = reader.readLine() ?: return
+                    val parts = requestLine.split(" ")
+                    if (parts.size < 2) return
+                    val method = parts[0]
+                    val target = parts[1]
+
+                    var rangeHeader: String? = null
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        val colon = line.indexOf(':')
+                        if (colon > 0) {
+                            val name = line.substring(0, colon).trim()
+                            val value = line.substring(colon + 1).trim()
+                            if (name.equals("Range", ignoreCase = true)) {
+                                rangeHeader = value
+                            }
+                        }
+                    }
+
+                    if (method.equals("OPTIONS", ignoreCase = true)) {
+                        val res =
+                            "HTTP/1.1 204 No Content\r\n" +
+                                "Access-Control-Allow-Origin: *\r\n" +
+                                "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" +
+                                "Access-Control-Allow-Headers: Range\r\n" +
+                                "Connection: close\r\n\r\n"
+                        out.write(res.toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        return
+                    }
+
+                    val idMatch = Regex("[?&]id=([A-Za-z0-9]+)").find(target)
+                    val id = idMatch?.groupValues?.getOrNull(1)
+                    val entry = if (id != null) proxyEntries[id] else null
+                    if (entry == null) {
+                        writeSimpleResponse(out, "404 Not Found", "Stream not found or expired")
+                        return
+                    }
+
+                    val reqBuilder = Request.Builder()
+                        .url(entry.url)
+                        .header("User-Agent", entry.userAgent)
+                        .header("Accept", "*/*")
+
+                    if (!rangeHeader.isNullOrBlank()) {
+                        // Cap open-ended or huge Range spans so googlevideo never rejects with 403
+                        val match = Regex("bytes=(\\d+)-(\\d*)").find(rangeHeader)
+                        if (match != null) {
+                            val start = match.groupValues[1].toLongOrNull() ?: 0L
+                            val endRaw = match.groupValues[2].toLongOrNull()
+                            val cappedEnd = if (endRaw != null && endRaw >= start) {
+                                minOf(endRaw, start + MAX_RANGE_CHUNK - 1)
+                            } else {
+                                start + MAX_RANGE_CHUNK - 1
+                            }
+                            reqBuilder.header("Range", "bytes=$start-$cappedEnd")
+                        } else {
+                            reqBuilder.header("Range", rangeHeader)
+                        }
+                    } else {
+                        reqBuilder.header("Range", "bytes=0-${MAX_RANGE_CHUNK - 1}")
+                    }
+
+                    httpClient.newCall(reqBuilder.build()).execute().use { up ->
+                        val statusText = when (up.code) {
+                            200 -> "200 OK"
+                            206 -> "206 Partial Content"
+                            416 -> "416 Range Not Satisfiable"
+                            else -> "${up.code} ${up.message.ifBlank { "Upstream" }}"
+                        }
+                        val ct = up.header("Content-Type") ?: entry.mime
+                        val cr = up.header("Content-Range")
+                        val cl = up.header("Content-Length")
+
+                        val sb = StringBuilder()
+                        sb.append("HTTP/1.1 ").append(statusText).append("\r\n")
+                        sb.append("Content-Type: ").append(ct).append("\r\n")
+                        sb.append("Accept-Ranges: bytes\r\n")
+                        sb.append("Access-Control-Allow-Origin: *\r\n")
+                        if (!cr.isNullOrBlank()) sb.append("Content-Range: ").append(cr).append("\r\n")
+                        if (!cl.isNullOrBlank()) sb.append("Content-Length: ").append(cl).append("\r\n")
+                        sb.append("Connection: close\r\n\r\n")
+
+                        out.write(sb.toString().toByteArray(Charsets.US_ASCII))
+                        if (!method.equals("HEAD", ignoreCase = true)) {
+                            up.body?.byteStream()?.use { stream ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = stream.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        out.flush()
+                    }
+                } catch (_: Exception) {
+                    // client disconnected during seek/skip — normal
+                }
             }
         }
 
@@ -185,12 +375,13 @@ class RishifyExtractorPlugin : Plugin() {
         executor.execute {
             try {
                 ensureInitialized()
+                ensureProxyRunning()
                 val info = StreamInfo.getInfo(
                     ServiceList.YouTube,
                     "https://www.youtube.com/watch?v=$videoId"
                 )
 
-                var streamUrl = ""
+                var upstreamUrl = ""
                 var mime = "audio/mp4"
                 var bitrate = 0
                 var itag = 0
@@ -202,23 +393,23 @@ class RishifyExtractorPlugin : Plugin() {
                         .firstOrNull { it.height in 360..720 }
                         ?: info.videoStreams.firstOrNull { it.content.isNotEmpty() }
                     if (bestVideo != null) {
-                        streamUrl = bestVideo.content
+                        upstreamUrl = bestVideo.content
                         mime = bestVideo.format?.mimeType ?: "video/mp4"
                         bitrate = bestVideo.bitrate
                         itag = bestVideo.itag
                     }
                 } else {
-                    // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView compatibility
+                    // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView playback
                     val bestAudio = info.audioStreams
                         .filter { it.content.isNotEmpty() }
                         .sortedWith(
-                            compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> {
+                            compareByDescending<AudioStream> {
                                 it.itag == 140 || (it.format?.mimeType?.contains("mp4", ignoreCase = true) == true)
                             }.thenByDescending { it.averageBitrate }
                         )
                         .firstOrNull()
                     if (bestAudio != null) {
-                        streamUrl = bestAudio.content
+                        upstreamUrl = bestAudio.content
                         mime = bestAudio.format?.mimeType ?: "audio/mp4"
                         bitrate = bestAudio.averageBitrate * 1000
                         itag = bestAudio.itag
@@ -228,7 +419,7 @@ class RishifyExtractorPlugin : Plugin() {
                             .sortedByDescending { it.itag == 18 }
                             .firstOrNull()
                         if (fallbackMuxed != null) {
-                            streamUrl = fallbackMuxed.content
+                            upstreamUrl = fallbackMuxed.content
                             mime = fallbackMuxed.format?.mimeType ?: "video/mp4"
                             bitrate = fallbackMuxed.bitrate
                             itag = fallbackMuxed.itag
@@ -236,19 +427,21 @@ class RishifyExtractorPlugin : Plugin() {
                     }
                 }
 
-                if (streamUrl.isEmpty()) {
+                if (upstreamUrl.isEmpty()) {
                     call.reject("No playable stream found for $videoId")
                     return@execute
                 }
 
+                val localStreamUrl = registerProxyStream(upstreamUrl, mime, DESKTOP_UA)
+
                 val res = JSObject().apply {
-                    put("streamUrl", streamUrl)
+                    put("streamUrl", localStreamUrl)
                     put("mime", mime)
                     put("bitrate", bitrate)
                     put("itag", itag)
                     put("duration", maxOf(0L, info.duration))
                     put("expiresAt", System.currentTimeMillis() + 3_600_000L)
-                    put("client", "newpipe-native")
+                    put("client", "newpipe-loopback")
                 }
                 call.resolve(res)
             } catch (e: Exception) {

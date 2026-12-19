@@ -1711,6 +1711,8 @@ class AudioEngine {
       this.recovering = false;
       if (gen !== this.loadGeneration) return;
 
+      const msg = err instanceof Error ? err.message : String(err);
+      this.setToast(`Recovering (${this.recoveryAttempts}/${MAX_RECOVERY_ATTEMPTS}): ${msg.slice(0, 60)}`);
       if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
         this.markUnavailableAndSkip(track, err.message);
         return;
