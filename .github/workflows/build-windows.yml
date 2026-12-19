@@ -25,7 +25,9 @@ jobs:
         run: npm run build
 
       - name: Install Electron & youtubei.js
-        run: npm install --no-save electron electron-builder youtubei.js
+        run: |
+          npm install --no-save electron electron-builder
+          npm install youtubei.js
 
       - name: Configure electron-builder package metadata
         shell: pwsh
@@ -36,7 +38,8 @@ jobs:
             appId = "com.rishify.desktop"
             productName = "Rishify"
             directories = @{ output = "release" }
-            files = @("dist/**/*", "electron/**/*", "node_modules/youtubei.js/**/*")
+            files = @("dist/**/*", "electron/**/*", "package.json")
+            asarUnpack = @("node_modules/youtubei.js/**/*")
             win = @{
               target = @("portable")
               artifactName = "Rishify.exe"
