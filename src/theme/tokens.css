@@ -1,0 +1,697 @@
+/* ==========================================================================
+   Rishify Design Tokens — strict implementation of design.md §5–§7
+   All components read CSS variables. Never hard-code colors in components.
+   ========================================================================== */
+
+:root {
+  /* Spacing: 4px base */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* Motion */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 380ms;
+  --dur-scene: 600ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Layout */
+  --player-h: 88px;
+  --player-h-mobile: 64px;
+  --nav-h-mobile: 56px;
+  --sidebar-w: 264px;
+  --sidebar-w-collapsed: 72px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Dynamic runtime tokens (updated by palette extractor / visualizer) */
+  --art-1: #ff7eb0;
+  --art-2: #ffd166;
+  --art-3: #6c5ce7;
+  --energy: 0;
+
+  /* Default font scale */
+  --font-scale: 1;
+  --row-py: 10px;
+  --card-pad: 14px;
+  --panel-gap: 8px;
+
+  /* Default fonts (Modern pack with Devanagari/Gurmukhi fallbacks) */
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", system-ui, sans-serif;
+  --font-body: "Inter", "Noto Sans Devanagari", "Noto Sans Gurmukhi", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Default surface metrics */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --border-width: 1px;
+  --blur: 16px;
+  --grain-opacity: 0.03;
+  --glow-strength: 0.28;
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.24);
+  --shadow-2: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================================================
+   Theme: Signature (Default — Indigo-ink night, pink accent)
+   ========================================================================== */
+:root,
+:root[data-theme="signature"] {
+  color-scheme: dark;
+  --bg-base: #0f0d1c;
+  --bg-elev: #161329;
+  --surface: #1f1b35;
+  --surface-hover: #292446;
+  --surface-container-high: #262140;
+  --border: #2e2850;
+  --text: #f4f1ff;
+  --text-2: #c5bddf;
+  --text-3: #998fbc;
+  --accent: #ff7eb0;
+  --accent-hover: #ff99c2;
+  --on-accent: #1a0b14;
+  --accent-2: #ffd166;
+  --danger: #ff5c77;
+  --success: #4be3a4;
+  --scrim: rgba(9, 7, 18, 0.72);
+  --glow: 0 0 28px rgba(255, 126, 176, 0.3);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --border-width: 1px;
+  --grain-opacity: 0.03;
+  --blur: 18px;
+}
+
+/* ==========================================================================
+   Theme: Daylight (Cool paper light)
+   ========================================================================== */
+:root[data-theme="daylight"] {
+  color-scheme: light;
+  --bg-base: #f3f4f8;
+  --bg-elev: #ffffff;
+  --surface: #e9ebf3;
+  --surface-hover: #dde1ec;
+  --surface-container-high: #ffffff;
+  --border: #d5d9e8;
+  --text: #15162b;
+  --text-2: #414563;
+  --text-3: #64698a;
+  --accent: #d6246e;
+  --accent-hover: #b81b5c;
+  --on-accent: #ffffff;
+  --accent-2: #3b5bdb;
+  --danger: #c92a2a;
+  --success: #0b7a52;
+  --scrim: rgba(21, 22, 43, 0.42);
+  --shadow-1: 0 2px 8px rgba(21, 22, 43, 0.07);
+  --shadow-2: 0 14px 36px rgba(21, 22, 43, 0.14);
+  --glow: 0 0 20px rgba(214, 36, 110, 0.18);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --border-width: 1px;
+  --grain-opacity: 0;
+  --blur: 14px;
+}
+
+/* ==========================================================================
+   Theme: AMOLED (True black, mono accent, battery friendly)
+   ========================================================================== */
+:root[data-theme="amoled"] {
+  color-scheme: dark;
+  --bg-base: #000000;
+  --bg-elev: #0a0a0a;
+  --surface: #141414;
+  --surface-hover: #1f1f1f;
+  --surface-container-high: #141414;
+  --border: #262626;
+  --text: #fafafa;
+  --text-2: #b8b8b8;
+  --text-3: #8c8c8c;
+  --accent: #f4f4f4;
+  --accent-hover: #ffffff;
+  --on-accent: #000000;
+  --accent-2: #a1a1a1;
+  --danger: #ff5f5f;
+  --success: #6de29f;
+  --scrim: rgba(0, 0, 0, 0.84);
+  --shadow-1: none;
+  --shadow-2: none;
+  --glow: none;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --border-width: 1px;
+  --grain-opacity: 0;
+  --blur: 0px;
+}
+
+/* ==========================================================================
+   Theme: Cozy (Lamplit cafe, warm, grainy)
+   ========================================================================== */
+:root[data-theme="cozy"] {
+  color-scheme: dark;
+  --bg-base: #1b1410;
+  --bg-elev: #241a15;
+  --surface: #30231b;
+  --surface-hover: #3d2d23;
+  --surface-container-high: #35271f;
+  --border: #443225;
+  --text: #f6e9d6;
+  --text-2: #ccb89e;
+  --text-3: #a38e75;
+  --accent: #f2b04c;
+  --accent-hover: #f7c372;
+  --on-accent: #1d1206;
+  --accent-2: #8fae8b;
+  --danger: #e26b5c;
+  --success: #8fae8b;
+  --scrim: rgba(18, 12, 8, 0.74);
+  --shadow-1: 0 3px 12px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 16px 42px rgba(0, 0, 0, 0.5);
+  --glow: 0 0 26px rgba(242, 176, 76, 0.25);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --border-width: 1px;
+  --grain-opacity: 0.05;
+  --blur: 14px;
+}
+
+/* ==========================================================================
+   Theme: Sakura (Dark blossom night, falling petals)
+   ========================================================================== */
+:root[data-theme="sakura"] {
+  color-scheme: dark;
+  --bg-base: #160b12;
+  --bg-elev: rgba(32, 16, 26, 0.84);
+  --surface: #2c1624;
+  --surface-hover: #3b1f31;
+  --surface-container-high: #26121f;
+  --border: #522943;
+  --text: #ffeaf1;
+  --text-2: #e5b8c9;
+  --text-3: #b8849a;
+  --accent: #ff7aa8;
+  --accent-hover: #ff99bc;
+  --on-accent: #1d0812;
+  --accent-2: #95c5a3;
+  --danger: #ff5c77;
+  --success: #82cfa0;
+  --scrim: rgba(12, 5, 10, 0.78);
+  --shadow-1: 0 3px 14px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 16px 42px rgba(0, 0, 0, 0.55);
+  --glow: 0 0 28px rgba(255, 122, 168, 0.28);
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --border-width: 1px;
+  --grain-opacity: 0.025;
+  --blur: 18px;
+}
+
+/* ==========================================================================
+   Theme: Pixel (Arcade 8-bit, hard edges)
+   ========================================================================== */
+:root[data-theme="pixel"] {
+  color-scheme: dark;
+  --bg-base: #0a1628;
+  --bg-elev: #0f1f38;
+  --surface: #13244a;
+  --surface-hover: #1b3161;
+  --surface-container-high: #13244a;
+  --border: #fffcf0;
+  --text: #fffcf0;
+  --text-2: #c9d6f0;
+  --text-3: #95add9;
+  --accent: #ffd23f;
+  --accent-hover: #ffe073;
+  --on-accent: #0a1628;
+  --accent-2: #ff4d6d;
+  --danger: #ff4d6d;
+  --success: #4be384;
+  --scrim: rgba(5, 10, 20, 0.85);
+  --shadow-1: 3px 3px 0 rgba(0, 0, 0, 0.75);
+  --shadow-2: 6px 6px 0 rgba(0, 0, 0, 0.85);
+  --glow: none;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --border-width: 2px;
+  --grain-opacity: 0;
+  --blur: 0px;
+}
+
+/* ==========================================================================
+   Theme: Game Boy (4-green Pixel variant)
+   ========================================================================== */
+:root[data-theme="pixel-gb"] {
+  color-scheme: light;
+  --bg-base: #0f380f;
+  --bg-elev: #0f380f;
+  --surface: #306230;
+  --surface-hover: #306230;
+  --surface-container-high: #0f380f;
+  --border: #8bac0f;
+  --text: #9bbc0f;
+  --text-2: #8bac0f;
+  --text-3: #8bac0f;
+  --accent: #9bbc0f;
+  --accent-hover: #9bbc0f;
+  --on-accent: #0f380f;
+  --accent-2: #8bac0f;
+  --danger: #9bbc0f;
+  --success: #9bbc0f;
+  --scrim: rgba(15, 56, 15, 0.88);
+  --shadow-1: 3px 3px 0 #0f380f;
+  --shadow-2: 6px 6px 0 #0f380f;
+  --glow: none;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --border-width: 2px;
+  --grain-opacity: 0;
+  --blur: 0px;
+}
+
+/* ==========================================================================
+   Theme: Hacker (Terminal green on black)
+   ========================================================================== */
+:root[data-theme="hacker"] {
+  color-scheme: dark;
+  --bg-base: #020a04;
+  --bg-elev: #061209;
+  --surface: #0a1c0f;
+  --surface-hover: #102a17;
+  --surface-container-high: #09170d;
+  --border: #1d4d2a;
+  --text: #b6ffc7;
+  --text-2: #7fd494;
+  --text-3: #59ad6e;
+  --accent: #39ff6a;
+  --accent-hover: #6eff91;
+  --on-accent: #021206;
+  --accent-2: #5fd97f;
+  --danger: #ff5964;
+  --success: #39ff6a;
+  --scrim: rgba(1, 5, 2, 0.84);
+  --shadow-1: 0 0 0 1px rgba(57, 255, 106, 0.14);
+  --shadow-2: 0 0 24px rgba(57, 255, 106, 0.18);
+  --glow: 0 0 18px rgba(57, 255, 106, 0.3);
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 4px;
+  --border-width: 1px;
+  --grain-opacity: 0;
+  --blur: 0px;
+}
+
+/* ==========================================================================
+   Theme: Aurora (Glass over artwork-driven mesh)
+   ========================================================================== */
+:root[data-theme="aurora"] {
+  color-scheme: dark;
+  --bg-base: #0b0f14;
+  --bg-elev: rgba(18, 24, 34, 0.72);
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.12);
+  --surface-container-high: rgba(18, 24, 34, 0.88);
+  --border: rgba(255, 255, 255, 0.14);
+  --text: #f5f7fa;
+  --text-2: #c7d1de;
+  --text-3: #95a4b8;
+  --accent: #8ab4ff;
+  --accent-hover: #abcaff;
+  --on-accent: #091224;
+  --accent-2: #c4a7ff;
+  --danger: #ff7086;
+  --success: #62e3a4;
+  --scrim: rgba(7, 10, 16, 0.72);
+  --shadow-1: 0 4px 20px rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 18px 50px rgba(0, 0, 0, 0.45);
+  --glow: 0 0 32px rgba(138, 180, 255, 0.3);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --border-width: 1px;
+  --grain-opacity: 0.02;
+  --blur: 22px;
+}
+
+/* ==========================================================================
+   Font packs (design.md §7)
+   ========================================================================== */
+:root[data-font="modern"] {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", system-ui, sans-serif;
+  --font-body: "Inter", "Noto Sans Devanagari", "Noto Sans Gurmukhi", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-font="cozy"] {
+  --font-display: "Fraunces", Georgia, "Noto Sans Devanagari", serif;
+  --font-body: "Nunito", "Inter", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root[data-font="editorial"] {
+  --font-display: "Instrument Serif", Georgia, "Palatino Linotype", serif;
+  --font-body: "Inter", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root[data-font="rounded"] {
+  --font-display: "Baloo 2", "Plus Jakarta Sans", ui-rounded, system-ui, sans-serif;
+  --font-body: "Quicksand", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root[data-font="pixel"] {
+  --font-display: "Press Start 2P", "Silkscreen", ui-monospace, monospace;
+  --font-body: "Silkscreen", "VT323", ui-monospace, monospace;
+  --font-mono: "VT323", "JetBrains Mono", ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+:root[data-font="pixel"] h1,
+:root[data-font="pixel"] h2 {
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+}
+
+:root[data-font="arcade"] {
+  --font-display: "Silkscreen", "Press Start 2P", ui-monospace, monospace;
+  --font-body: "VT323", "Silkscreen", ui-monospace, monospace;
+  --font-mono: "VT323", ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+:root[data-font="arcade"] body {
+  font-size: 1.08rem;
+}
+
+:root[data-font="terminal"] {
+  --font-display: "JetBrains Mono", ui-monospace, monospace;
+  --font-body: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* ==========================================================================
+   Density (design.md §5)
+   ========================================================================== */
+:root[data-density="compact"] {
+  --row-py: 6px;
+  --card-pad: 10px;
+  --panel-gap: 6px;
+}
+
+:root[data-density="comfortable"] {
+  --row-py: 10px;
+  --card-pad: 14px;
+  --panel-gap: 8px;
+}
+
+:root[data-density="spacious"] {
+  --row-py: 14px;
+  --card-pad: 18px;
+  --panel-gap: 12px;
+}
+
+/* ==========================================================================
+   Motion levels (design.md §9)
+   ========================================================================== */
+:root[data-motion="reduced"] {
+  --dur-instant: 40ms;
+  --dur-fast: 70ms;
+  --dur-base: 110ms;
+  --dur-slow: 180ms;
+  --dur-scene: 260ms;
+}
+
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --blur: 0px !important;
+  }
+}
+
+/* ==========================================================================
+   Rishify Mark animations (design.md §4.1)
+   ========================================================================== */
+.rishify-mark .r {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: rishify-draw 700ms var(--ease-out) 200ms forwards;
+}
+
+.rishify-mark .bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+}
+
+.rishify-mark .b1 {
+  animation: rishify-rise 420ms var(--ease-out) 800ms forwards;
+}
+
+.rishify-mark .b2 {
+  animation: rishify-rise 420ms var(--ease-out) 900ms forwards;
+}
+
+.rishify-mark.static .r {
+  stroke-dashoffset: 0;
+  animation: none;
+}
+
+.rishify-mark.static .bar {
+  transform: scaleY(1);
+  animation: none;
+}
+
+.rishify-mark.live .bar {
+  animation: rishify-bounce var(--beat, 820ms) ease-in-out infinite alternate;
+}
+
+.rishify-mark.live .b2 {
+  animation-delay: -260ms;
+}
+
+@keyframes rishify-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rishify-rise {
+  0% {
+    transform: scaleY(0);
+  }
+  70% {
+    transform: scaleY(1.12);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rishify-bounce {
+  from {
+    transform: scaleY(0.42);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Subtle shared skeleton shimmer */
+@keyframes rishify-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.rishify-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--surface-hover) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: rishify-shimmer 1.6s linear infinite;
+}
+
+/* Hacker scanline overlay (very subtle, behind interactive elements) */
+:root[data-theme="hacker"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.14) 0px,
+    rgba(0, 0, 0, 0.14) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.35;
+}
+
+/* Fine film grain overlay (Signature / Cozy / Sakura) */
+.rishify-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: var(--grain-opacity, 0);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* Aurora ambient mesh gradient */
+.rishify-aurora-mesh {
+  position: fixed;
+  inset: -15%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 400ms var(--ease-out);
+  background:
+    radial-gradient(45% 40% at 20% 20%, color-mix(in srgb, var(--art-1) 36%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 80% 30%, color-mix(in srgb, var(--art-2) 28%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 50% 85%, color-mix(in srgb, var(--art-3) 32%, transparent), transparent 72%);
+  filter: blur(50px);
+}
+
+:root[data-theme="aurora"] .rishify-aurora-mesh {
+  opacity: 0.9;
+}
+
+:root[data-theme="signature"] .rishify-aurora-mesh {
+  opacity: 0.14;
+}
+
+:root[data-theme="sakura"] .rishify-aurora-mesh {
+  opacity: 0.32;
+  background:
+    radial-gradient(45% 40% at 15% 15%, rgba(255, 122, 168, 0.28), transparent 70%),
+    radial-gradient(40% 35% at 85% 25%, rgba(149, 197, 163, 0.18), transparent 70%),
+    radial-gradient(50% 45% at 50% 90%, rgba(186, 56, 114, 0.24), transparent 72%);
+}
+
+/* Falling Sakura petals (GPU-composited transform + opacity only) */
+.sakura-petals-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 20;
+}
+
+.sakura-petal-fall {
+  position: absolute;
+  top: -40px;
+  will-change: transform;
+  animation-name: sakura-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.sakura-petal-sway {
+  display: block;
+  will-change: transform;
+  animation-name: sakura-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes sakura-fall {
+  0% {
+    transform: translate3d(0, -40px, 0);
+  }
+  100% {
+    transform: translate3d(0, calc(100vh + 60px), 0);
+  }
+}
+
+@keyframes sakura-sway {
+  0% {
+    transform: translate3d(calc(var(--sway, 24px) * -1), 0, 0) rotate(var(--rot, 0deg));
+  }
+  100% {
+    transform: translate3d(var(--sway, 24px), 0, 0) rotate(calc(var(--rot, 0deg) + 140deg));
+  }
+}
+
+/* Companion animations */
+@keyframes companion-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes companion-blink-arrow {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes rishify-surface-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rishify-surface-enter {
+  animation: rishify-surface-enter 250ms var(--ease-out) forwards;
+}
+
+/* View Transition circular reveal fallback */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out);
+}

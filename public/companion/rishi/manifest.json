@@ -1,0 +1,19 @@
+{
+  "id": "rishi",
+  "name": "Rishi",
+  "author": "Rishify original",
+  "license": "CC0-1.0",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "fps": 8,
+  "animations": {
+    "idle":      { "row": 0, "frames": 4, "fps": 6,  "loop": true  },
+    "typing":    { "row": 1, "frames": 4, "fps": 10, "loop": true  },
+    "success":   { "row": 2, "frames": 4, "fps": 10, "loop": false },
+    "error":     { "row": 3, "frames": 4, "fps": 8,  "loop": false },
+    "talk":      { "row": 4, "frames": 4, "fps": 8,  "loop": true  },
+    "listening": { "row": 5, "frames": 4, "fps": 5,  "loop": true  },
+    "wave":      { "row": 6, "frames": 4, "fps": 8,  "loop": false },
+    "sleep":     { "row": 7, "frames": 4, "fps": 3,  "loop": true  }
+  }
+}
