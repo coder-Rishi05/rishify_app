@@ -235,11 +235,16 @@ export function NowPlaying() {
           <p className="text-xs">Start any song or mix to view synced lyrics and seed radio.</p>
         </div>
       ) : (
-        <>
+        <div
+          ref={containerRef}
+          onWheel={markManualScroll}
+          onTouchMove={markManualScroll}
+          className="flex-1 min-h-0 overflow-y-auto"
+        >
           {/* Spotify-style Now Playing Card + Audio Player */}
-          <div className="p-4 border-b border-[var(--border)] space-y-3.5 shrink-0 bg-gradient-to-b from-[var(--surface)]/60 to-transparent">
+          <div className="p-4 border-b border-[var(--border)] space-y-3 bg-gradient-to-b from-[var(--surface)]/60 to-transparent">
             <div className="flex flex-col items-center text-center gap-3">
-              <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shadow-xl shrink-0">
+              <div className="w-32 h-32 sm:w-44 sm:h-44 rounded-2xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shadow-xl shrink-0">
                 <TrackArtwork
                   src={currentTrack.artwork}
                   alt={currentTrack.title}
@@ -440,7 +445,7 @@ export function NowPlaying() {
           </div>
 
           {/* Lyrics Viewport */}
-          <div className="relative flex-1 min-h-0">
+          <div className="relative min-h-[260px]">
             {userScrolled && syncedLines.length > 0 && (
               <button
                 type="button"
@@ -448,19 +453,14 @@ export function NowPlaying() {
                   setUserScrolled(false);
                   lastAutoScrolledIdxRef.current = -1;
                 }}
-                className="absolute bottom-4 right-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs px-3 py-1.5 shadow-lg cursor-pointer"
+                className="sticky top-3 float-right mr-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs px-3 py-1.5 shadow-lg cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3" />
                 <span>Sync to track</span>
               </button>
             )}
 
-            <div
-              ref={containerRef}
-              onWheel={markManualScroll}
-              onTouchMove={markManualScroll}
-              className="h-full overflow-y-auto px-5 py-6"
-            >
+            <div className="px-5 py-6">
               {loading ? (
                 <div className="h-full flex flex-col items-center justify-center gap-2.5 text-[var(--text-2)]">
                   <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
@@ -536,7 +536,7 @@ export function NowPlaying() {
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
     </aside>
   );

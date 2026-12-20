@@ -126,34 +126,37 @@ function parseLrc(lrc: string | null): SyncedLyricLine[] {
   return out;
 }
 
-/** Direct on-device LRCLIB lyrics fetch (public, open CORS, zero server). */
-export async function fetchLyricsDirect(
-  params: { title: string; artist: string; album?: string; duration?: number },
-  signal?: AbortSignal,
-): Promise<LyricsResponse> {
-  const qs = new URLSearchParams({ track_name: params.title });
-  if (params.artist) qs.set('artist_name', params.artist);
-  if (params.album) qs.set('album_name', params.album);
-  if (params.duration && params.duration > 0) {
-    qs.set('duration', String(Math.round(params.duration)));
-  }
-  const res = await fetch(`https://lrclib.net/api/get?${qs.toString()}`, { signal });
-  if (res.status === 404) {
-    return { found: false, syncedLyrics: null, plainLyrics: null, synced: [], source: 'lrclib' };
-  }
-  if (!res.ok) {
-    return { found: false, syncedLyrics: null, plainLyrics: null, synced: [], source: 'lrclib' };
-  }
-  const data = (await res.json()) as {
-    id?: number;
-    trackName?: string;
-    artistName?: string;
-    albumName?: string;
-    duration?: number;
-    instrumental?: boolean;
-    syncedLyrics?: string | null;
-    plainLyrics?: string | null;
-  };
+interface LrclibRecord {
+  id?: number;
+  trackName?: string;
+  artistName?: string;
+  albumName?: string;
+  duration?: number;
+  instrumental?: boolean;
+  syncedLyrics?: string | null;
+  plainLyrics?: string | null;
+}
+
+function cleanTrackTitleForLyrics(raw: string): string {
+  return raw
+    .replace(/\([^)]*(?:official|music video|lyric|audio|video|4k|hd|visualizer|remaster|live|version)[^)]*\)/gi, '')
+    .replace(/\[[^\]]*(?:official|music video|lyric|audio|video|4k|hd|visualizer|remaster|live|version)[^\]]*\]/gi, '')
+    .replace(/\s+(?:feat\.?|ft\.?)\s+[^-|]+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanArtistForLyrics(raw: string): string {
+  const cleaned = raw
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/vevo$/i, '')
+    .replace(/\bofficial\b/gi, '')
+    .trim();
+  if (/^(youtube|youtube music|various artists|custom)$/i.test(cleaned)) return '';
+  return cleaned;
+}
+
+function toLyricsResponse(data: LrclibRecord): LyricsResponse {
   return {
     found: Boolean(data.syncedLyrics || data.plainLyrics || data.instrumental),
     id: data.id,
@@ -167,6 +170,77 @@ export async function fetchLyricsDirect(
     synced: parseLrc(data.syncedLyrics ?? null),
     source: 'lrclib',
   };
+}
+
+/** Direct on-device LRCLIB lyrics fetch with YouTube title cleaning + fuzzy search fallback. */
+export async function fetchLyricsDirect(
+  params: { title: string; artist: string; album?: string; duration?: number },
+  signal?: AbortSignal,
+): Promise<LyricsResponse> {
+  let cleanTitle = cleanTrackTitleForLyrics(params.title);
+  let cleanArtist = cleanArtistForLyrics(params.artist);
+
+  // Handle "Artist - Song Title" YouTube titles when artist is generic or missing
+  if (cleanTitle.includes(' - ') && (!cleanArtist || cleanTitle.toLowerCase().startsWith(cleanArtist.toLowerCase()))) {
+    const parts = cleanTitle.split(' - ');
+    if (parts.length >= 2) {
+      if (!cleanArtist) cleanArtist = parts[0].trim();
+      cleanTitle = parts.slice(1).join(' - ').trim();
+    }
+  }
+
+  // 1. Try exact match with cleaned metadata
+  const qs = new URLSearchParams({ track_name: cleanTitle || params.title });
+  if (cleanArtist) qs.set('artist_name', cleanArtist);
+  if (params.duration && params.duration > 0) {
+    qs.set('duration', String(Math.round(params.duration)));
+  }
+
+  try {
+    const res = await fetch(`https://lrclib.net/api/get?${qs.toString()}`, { signal });
+    if (res.ok) {
+      const data = (await res.json()) as LrclibRecord;
+      const mapped = toLyricsResponse(data);
+      if (mapped.found) return mapped;
+    }
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+
+  // 2. Fuzzy search fallback (handles YouTube duration offsets, feat. tags, and channel names)
+  const queries = [
+    `${cleanTitle} ${cleanArtist}`.trim(),
+    cleanTitle,
+  ].filter(Boolean);
+
+  for (const q of queries) {
+    try {
+      const sRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, { signal });
+      if (!sRes.ok) continue;
+      const list = (await sRes.json()) as LrclibRecord[];
+      if (!Array.isArray(list) || list.length === 0) continue;
+
+      const withLyrics = list.filter((item) => item.syncedLyrics || item.plainLyrics || item.instrumental);
+      if (withLyrics.length === 0) continue;
+
+      const targetDur = params.duration && params.duration > 0 ? params.duration : 0;
+      const best = withLyrics.sort((a, b) => {
+        const aSynced = a.syncedLyrics ? 1 : 0;
+        const bSynced = b.syncedLyrics ? 1 : 0;
+        if (aSynced !== bSynced) return bSynced - aSynced;
+        if (targetDur > 0 && a.duration && b.duration) {
+          return Math.abs(a.duration - targetDur) - Math.abs(b.duration - targetDur);
+        }
+        return 0;
+      })[0];
+
+      if (best) return toLyricsResponse(best);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
+
+  return { found: false, syncedLyrics: null, plainLyrics: null, synced: [], source: 'lrclib' };
 }
 
 /** Direct on-device SponsorBlock fetch (public, open CORS, zero server). */

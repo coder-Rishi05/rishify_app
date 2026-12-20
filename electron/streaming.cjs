@@ -418,7 +418,7 @@ async function handleProxyRequest(req, res) {
       if (contentRange) headers['Content-Range'] = contentRange;
     }
 
-    const respStatus = parsed || streamContinuously ? 206 : upstream.status === 206 ? 206 : upstream.status;
+    const respStatus = streamContinuously || upstream.headers.get('content-range') ? 206 : 200;
     res.writeHead(respStatus, headers);
 
     if (req.method === 'HEAD' || !upstream.body) {

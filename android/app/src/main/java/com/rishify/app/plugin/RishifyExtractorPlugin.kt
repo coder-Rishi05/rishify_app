@@ -331,6 +331,22 @@ class RishifyExtractorPlugin : Plugin() {
             return DirectStream(url, mime, bitrate, itag, ua, durationSec, client)
         }
 
+        private fun probeStream(url: String, ua: String, start: Long = 0L, end: Long = 127L): Boolean {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "*/*")
+                .header("Range", "bytes=$start-$end")
+                .build()
+            return try {
+                httpClient.newCall(req).execute().use { res ->
+                    res.code == 200 || res.code == 206
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         private fun directVisionosAudio(videoId: String): DirectStream? {
             val json = visionosPlayer(videoId) ?: return null
             if (!isPlayable(json)) return null
@@ -347,13 +363,21 @@ class RishifyExtractorPlugin : Plugin() {
             // AAC/M4A (itag 140) plays everywhere on Android WebView; fall back to the
             // highest-bitrate audio-only adaptive format.
             val preferred = intArrayOf(140, 251, 139, 250, 249)
-            var chosen: JSONObject? = null
+            val ordered = mutableListOf<JSONObject>()
             for (want in preferred) {
-                chosen = audio.firstOrNull { it.optInt("itag") == want }
-                if (chosen != null) break
+                audio.firstOrNull { it.optInt("itag") == want }?.let { ordered.add(it) }
             }
-            if (chosen == null) chosen = audio.maxByOrNull { it.optLong("bitrate", 0L) }
-            return chosen?.let { parseDirectFormat(it, VISIONOS_UA, "audio/mp4", duration, "innertube-visionos") }
+            for (f in audio.sortedByDescending { it.optLong("bitrate", 0L) }) {
+                if (!ordered.contains(f)) ordered.add(f)
+            }
+            for (candidate in ordered) {
+                val parsed = parseDirectFormat(candidate, VISIONOS_UA, "audio/mp4", duration, "innertube-visionos")
+                    ?: continue
+                if (probeStream(parsed.url, parsed.ua, 0L, 127L)) {
+                    return parsed
+                }
+            }
+            return null
         }
 
         private fun directMuxedStream(
@@ -653,7 +677,6 @@ class RishifyExtractorPlugin : Plugin() {
                         val ct = up.header("Content-Type") ?: entry.mime
                         val cr = up.header("Content-Range")
                         val cl = up.header("Content-Length")
-                        val statusCode = if (up.code == 206 || isOpenEnded) 206 else 200
 
                         if (!cr.isNullOrBlank()) {
                             val totalMatch = Regex("bytes\\s+\\d+-\\d+/(\\d+)").find(cr)
@@ -663,6 +686,7 @@ class RishifyExtractorPlugin : Plugin() {
                             !method.equals("HEAD", ignoreCase = true) &&
                             isOpenEnded &&
                             totalLen > startByte + MAX_RANGE_CHUNK
+                        val statusCode = if (streamContinuously || !cr.isNullOrBlank()) 206 else 200
 
                         val sb = StringBuilder()
                         sb.append("HTTP/1.1 ").append(statusCode).append(' ').append(reasonPhrase(statusCode)).append("\r\n")
@@ -822,6 +846,8 @@ class RishifyExtractorPlugin : Plugin() {
     fun resolve(call: PluginCall) {
         val videoId = call.getString("videoId")?.trim() ?: ""
         val mode = call.getString("mode") ?: "audio"
+        val preferMuxed = call.getBoolean("preferMuxed") ?: false
+        val excludeClients = call.getArray("excludeClients")?.toList<String>()?.toSet() ?: emptySet()
         if (videoId.isEmpty()) {
             call.reject("Missing videoId")
             return
@@ -837,13 +863,26 @@ class RishifyExtractorPlugin : Plugin() {
                     // Direct InnerTube ANDROID / ANDROID_VR clients still return muxed
                     // itag 18/22 progressive streams for most videos — try them first,
                     // then fall back to NewPipe's videoStreams.
-                    directMuxedStream(videoId, "ANDROID", ANDROID_UA, ANDROID_CLIENT_VERSION)
-                        ?: directMuxedStream(videoId, "ANDROID_VR", ANDROID_VR_UA, ANDROID_VR_CLIENT_VERSION)
+                    (if (!excludeClients.contains("innertube-android"))
+                        directMuxedStream(videoId, "ANDROID", ANDROID_UA, ANDROID_CLIENT_VERSION) else null)
+                        ?: (if (!excludeClients.contains("innertube-android_vr"))
+                            directMuxedStream(videoId, "ANDROID_VR", ANDROID_VR_UA, ANDROID_VR_CLIENT_VERSION) else null)
+                        ?: resolveViaNewPipe(videoId, mode)
+                } else if (preferMuxed) {
+                    (if (!excludeClients.contains("innertube-android"))
+                        directMuxedStream(videoId, "ANDROID", ANDROID_UA, ANDROID_CLIENT_VERSION) else null)
+                        ?: (if (!excludeClients.contains("innertube-android_vr"))
+                            directMuxedStream(videoId, "ANDROID_VR", ANDROID_VR_UA, ANDROID_VR_CLIENT_VERSION) else null)
+                        ?: (if (!excludeClients.contains("innertube-visionos"))
+                            directVisionosAudio(videoId) else null)
                         ?: resolveViaNewPipe(videoId, mode)
                 } else {
-                    // Direct visionOS InnerTube returns direct audio URLs without
-                    // waiting for NewPipe's JavaScript player evaluation.
-                    directVisionosAudio(videoId)
+                    (if (!excludeClients.contains("innertube-visionos"))
+                        directVisionosAudio(videoId) else null)
+                        ?: (if (!excludeClients.contains("innertube-android"))
+                            directMuxedStream(videoId, "ANDROID", ANDROID_UA, ANDROID_CLIENT_VERSION) else null)
+                        ?: (if (!excludeClients.contains("innertube-android_vr"))
+                            directMuxedStream(videoId, "ANDROID_VR", ANDROID_VR_UA, ANDROID_VR_CLIENT_VERSION) else null)
                         ?: resolveViaNewPipe(videoId, mode)
                 }
 
