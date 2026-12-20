@@ -38,21 +38,40 @@ jobs:
             appId = "com.rishify.desktop"
             productName = "Rishify"
             directories = @{ output = "release" }
-            files = @("dist/**/*", "electron/**/*", "package.json")
+            files = @(
+              "dist/**/*",
+              "electron/**/*",
+              "node_modules/**/*",
+              "!node_modules/electron{,/**}",
+              "!node_modules/electron-builder{,/**}",
+              "!node_modules/@capacitor{,/**}",
+              "!node_modules/@capacitor-community{,/**}",
+              "!node_modules/typescript{,/**}",
+              "!node_modules/vite{,/**}",
+              "!node_modules/vite-plugin-pwa{,/**}",
+              "!node_modules/workbox-*{,/**}",
+              "package.json"
+            )
             asarUnpack = @("node_modules/youtubei.js/**/*")
             win = @{
-              target = @("portable")
-              artifactName = "Rishify.exe"
+              target = @("nsis", "portable")
+            }
+            nsis = @{
+              oneClick = $false
+              allowToChangeInstallationDirectory = $true
+              createDesktopShortcut = $true
+              createStartMenuShortcut = $true
             }
           } -Force
           $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding UTF8
 
-      - name: Build portable Windows EXE
-        run: npx electron-builder --win portable --x64
+      - name: Build Windows installer & portable EXE
+        run: npx electron-builder --win nsis portable --x64
 
-      - name: Upload Rishify Windows EXE
+      - name: Upload Rishify Windows builds
         uses: actions/upload-artifact@v4
         with:
           name: rishify-windows-exe
-          path: release/Rishify.exe
+          path: |
+            release/*.exe
           retention-days: 30

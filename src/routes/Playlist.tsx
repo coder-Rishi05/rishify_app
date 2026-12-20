@@ -48,9 +48,9 @@ export function Playlist() {
     status,
     unavailableIds,
     playQueue,
+    playShuffled,
     playNextInQueue,
     enqueue,
-    toggleShuffle,
   } = usePlayerStore();
   const { startDownload } = useOfflineStore();
 
@@ -244,11 +244,8 @@ export function Playlist() {
             <button
               type="button"
               disabled={playlist.tracks.length === 0}
-              onClick={() => {
-                toggleShuffle();
-                void playQueue(playlist.tracks, 0);
-              }}
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface)] disabled:opacity-40 text-xs text-[var(--text)] px-4 py-2 cursor-pointer"
+              onClick={() => void playShuffled(playlist.tracks)}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] disabled:opacity-40 text-xs text-[var(--text)] px-4 py-2 cursor-pointer"
             >
               <Shuffle className="h-3.5 w-3.5" />
               <span>Shuffle</span>

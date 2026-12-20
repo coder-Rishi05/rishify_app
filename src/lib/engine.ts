@@ -259,6 +259,8 @@ class AudioEngine {
   private duration = 0;
   private buffered = 0;
   private shuffle = false;
+  private shuffleOrder: number[] = [];
+  private shufflePos = 0;
   private repeat: RepeatMode = 'off';
   private unavailableIds: Record<string, boolean> = {};
   private prefs: PlayerPrefs = loadPrefs();
@@ -851,7 +853,15 @@ class AudioEngine {
     this.failedChainCount = 0;
     this.preloadedNext = null;
     const safeIdx = clamp(startIndex, 0, tracks.length - 1);
+    if (this.shuffle) this.rebuildShuffleOrder(safeIdx);
     await this.loadAndPlayIndex(safeIdx);
+  }
+
+  public async playShuffled(tracks: TrackDTO[]): Promise<void> {
+    if (tracks.length === 0) return;
+    this.shuffle = true;
+    const startIdx = Math.floor(Math.random() * tracks.length);
+    await this.playQueue(tracks, startIdx);
   }
 
   public enqueue(track: TrackDTO): void {
@@ -1088,6 +1098,23 @@ class AudioEngine {
     }
     if (this.queue.length === 0) return;
 
+    if (this.shuffle && this.shuffleOrder.length === this.queue.length && this.shuffleOrder.length > 1) {
+      if (this.shufflePos > 0) {
+        const prevIdx = this.shuffleOrder[this.shufflePos - 1];
+        this.failedChainCount = 0;
+        await this.loadAndPlayIndex(prevIdx);
+        return;
+      }
+      if (this.repeat === 'all') {
+        const prevIdx = this.shuffleOrder[this.shuffleOrder.length - 1];
+        this.failedChainCount = 0;
+        await this.loadAndPlayIndex(prevIdx);
+        return;
+      }
+      this.seek(0);
+      return;
+    }
+
     let prevIdx = this.currentIndex - 1;
     if (prevIdx < 0) {
       prevIdx = this.repeat === 'all' ? this.queue.length - 1 : 0;
@@ -1138,8 +1165,34 @@ class AudioEngine {
     this.emit();
   }
 
+  private rebuildShuffleOrder(anchorIndex: number): void {
+    const n = this.queue.length;
+    if (n === 0) {
+      this.shuffleOrder = [];
+      this.shufflePos = 0;
+      return;
+    }
+    const safeAnchor = anchorIndex >= 0 && anchorIndex < n ? anchorIndex : 0;
+    const rest: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (i !== safeAnchor) rest.push(i);
+    }
+    for (let i = rest.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [rest[i], rest[j]] = [rest[j], rest[i]];
+    }
+    this.shuffleOrder = [safeAnchor, ...rest];
+    this.shufflePos = 0;
+  }
+
   public toggleShuffle(): void {
     this.shuffle = !this.shuffle;
+    if (this.shuffle) {
+      this.rebuildShuffleOrder(this.currentIndex);
+    } else {
+      this.shuffleOrder = [];
+      this.shufflePos = 0;
+    }
     this.preloadedNext = null;
     this.emit();
   }
@@ -1372,13 +1425,22 @@ class AudioEngine {
     if (!manualAdvance && this.repeat === 'one') return this.currentIndex;
 
     if (this.shuffle && this.queue.length > 1) {
-      const candidates = this.queue
-        .map((t, i) => ({ t, i }))
-        .filter(({ t, i }) => i !== this.currentIndex && !this.unavailableIds[t.id]);
-      if (candidates.length > 0) {
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        return pick.i;
+      if (this.shuffleOrder.length !== this.queue.length) {
+        this.rebuildShuffleOrder(this.currentIndex);
       }
+      const pos = this.shuffleOrder.indexOf(this.currentIndex);
+      const startPos = pos >= 0 ? pos : this.shufflePos;
+      for (let step = 1; step < this.shuffleOrder.length; step++) {
+        const nextPos = startPos + step;
+        if (nextPos >= this.shuffleOrder.length) {
+          if (this.repeat !== 'all') break;
+        }
+        const idx = this.shuffleOrder[nextPos % this.shuffleOrder.length];
+        if (!this.unavailableIds[this.queue[idx].id]) {
+          return idx;
+        }
+      }
+      return null;
     }
 
     for (let i = this.currentIndex + 1; i < this.queue.length; i++) {
@@ -1505,6 +1567,14 @@ class AudioEngine {
     this.revokeDeckObjectUrl(this.activeDeck);
 
     this.currentIndex = index;
+    if (this.shuffle) {
+      if (this.shuffleOrder.length !== this.queue.length) {
+        this.rebuildShuffleOrder(index);
+      } else {
+        const foundPos = this.shuffleOrder.indexOf(index);
+        if (foundPos >= 0) this.shufflePos = foundPos;
+      }
+    }
     this.currentTime = seekToSeconds;
     this.duration = track.duration || 0;
     this.buffered = 0;

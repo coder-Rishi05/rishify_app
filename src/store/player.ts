@@ -5,6 +5,7 @@ import type { RepeatMode, TrackDTO } from '../types/track';
 interface PlayerStore extends EngineSnapshot {
   playTrack: (track: TrackDTO) => Promise<void>;
   playQueue: (tracks: TrackDTO[], startIndex?: number) => Promise<void>;
+  playShuffled: (tracks: TrackDTO[]) => Promise<void>;
   enqueue: (track: TrackDTO) => void;
   playNextInQueue: (track: TrackDTO) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
@@ -43,6 +44,7 @@ export const usePlayerStore = create<PlayerStore>(() => ({
   ...audioEngine.getSnapshot(),
   playTrack: (track) => audioEngine.playTrack(track),
   playQueue: (tracks, startIndex) => audioEngine.playQueue(tracks, startIndex),
+  playShuffled: (tracks) => audioEngine.playShuffled(tracks),
   enqueue: (track) => audioEngine.enqueue(track),
   playNextInQueue: (track) => audioEngine.playNextInQueue(track),
   moveQueueItem: (fromIndex, toIndex) => audioEngine.moveQueueItem(fromIndex, toIndex),

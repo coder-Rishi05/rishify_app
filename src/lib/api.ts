@@ -270,4 +270,59 @@ export const api = {
     const qs = new URLSearchParams({ url: urlOrId });
     return request<PlaylistImportResponse>(`/api/playlist?${qs.toString()}`, { signal }, true);
   },
+
+  importSpotify: async (
+    url: string,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<PlaylistImportResponse> => {
+    const local = getOnDeviceExtractor();
+    if (!local?.spotifyImport) {
+      throw new ApiError(400, 'Spotify import is available in the Desktop and Android apps.');
+    }
+    const meta = await local.spotifyImport({ url });
+    const resolvedTracks: TrackDTO[] = [];
+    const seenIds = new Set<string>();
+    const total = meta.tracks.length;
+
+    // Resolve tracks in small concurrent batches via YouTube Music search
+    const batchSize = 4;
+    for (let i = 0; i < total; i += batchSize) {
+      const batch = meta.tracks.slice(i, i + batchSize);
+      const results = await Promise.all(
+        batch.map(async (item) => {
+          const q = `${item.title} ${item.artist}`.trim();
+          if (!q) return null;
+          try {
+            const res = await api.search({ q, type: 'song', limit: 1 });
+            return res.items[0] ?? null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const found of results) {
+        if (found && !seenIds.has(found.id)) {
+          seenIds.add(found.id);
+          resolvedTracks.push(found);
+        }
+      }
+      onProgress?.(Math.min(total, i + batch.length), total);
+    }
+
+    if (resolvedTracks.length === 0) {
+      throw new ApiError(404, 'No matching tracks found on YouTube Music for this Spotify link.');
+    }
+
+    return {
+      id: `spotify-${meta.id}`,
+      sourceUrl: url,
+      title: meta.title || 'Spotify Import',
+      description: `Imported from Spotify (${resolvedTracks.length}/${total} tracks matched)`,
+      author: 'Spotify',
+      artwork: resolvedTracks[0]?.artwork,
+      trackCount: resolvedTracks.length,
+      tracks: resolvedTracks,
+      truncated: false,
+    };
+  },
 };

@@ -18,6 +18,7 @@ import {
   Trash2,
   Youtube,
 } from 'lucide-react';
+import { ImportSpotifyModal } from '../components/playlist/ImportSpotifyModal';
 import { ImportYouTubePlaylistModal } from '../components/playlist/ImportYouTubePlaylistModal';
 import { TrackArtwork } from '../components/track/TrackArtwork';
 import { VirtualizedTrackList } from '../components/track/VirtualizedTrackList';
@@ -88,6 +89,7 @@ export function Library() {
   const [newDesc, setNewDesc] = useState('');
   const [creating, setCreating] = useState(false);
   const [importingYt, setImportingYt] = useState(false);
+  const [importingSpotify, setImportingSpotify] = useState(false);
 
   const playlists = useLiveQuery(
     () => db.playlists.orderBy('updatedAt').reverse().toArray(),
@@ -126,10 +128,10 @@ export function Library() {
     status,
     unavailableIds,
     playQueue,
+    playShuffled,
     playTrack,
     playNextInQueue,
     enqueue,
-    toggleShuffle,
   } = usePlayerStore();
   const isPlaying = status === 'playing';
 
@@ -182,8 +184,16 @@ export function Library() {
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
+            onClick={() => setImportingSpotify(true)}
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] font-semibold text-xs px-4 py-2 transition-colors cursor-pointer"
+          >
+            <Disc3 className="h-4 w-4 text-emerald-500" />
+            <span>Import Spotify</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setImportingYt(true)}
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface)] text-[var(--text)] font-semibold text-xs px-4 py-2 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] font-semibold text-xs px-4 py-2 transition-colors cursor-pointer"
           >
             <Youtube className="h-4 w-4 text-red-400" />
             <span>Import YouTube</span>
@@ -408,11 +418,8 @@ export function Library() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  toggleShuffle();
-                  void playQueue(favTracks, 0);
-                }}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface)] text-[var(--text)] text-xs px-4 py-2 cursor-pointer"
+                onClick={() => void playShuffled(favTracks)}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text)] text-xs px-4 py-2 cursor-pointer"
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 <span>Shuffle</span>
@@ -741,6 +748,7 @@ export function Library() {
       )}
 
       <ImportYouTubePlaylistModal open={importingYt} onClose={() => setImportingYt(false)} />
+      <ImportSpotifyModal open={importingSpotify} onClose={() => setImportingSpotify(false)} />
     </div>
   );
 }

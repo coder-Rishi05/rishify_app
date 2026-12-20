@@ -1,9 +1,23 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { createStreamService } = require('./streaming.cjs');
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 let ytPromise = null;
+let mainWindow = null;
 const streamService = createStreamService();
+
+process.on('uncaughtException', (err) => {
+  try {
+    if (app.isReady()) {
+      dialog.showErrorBox('Rishify Error', String(err && err.stack ? err.stack : err));
+    }
+  } catch {
+    // ignore
+  }
+});
 
 async function getInnertube() {
   if (!ytPromise) {
@@ -206,6 +220,64 @@ ipcMain.handle('rishify:playlist', async (_ev, opts = {}) => {
   };
 });
 
+ipcMain.handle('rishify:save-file', async (_ev, opts = {}) => {
+  const rawName = String(opts.fileName || 'rishify-track.m4a').trim();
+  const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'rishify-track.m4a';
+  const base64 = String(opts.base64 || '');
+  if (!base64) throw new Error('Missing audio data');
+  const dir = path.join(app.getPath('downloads'), 'Rishify');
+  await fs.promises.mkdir(dir, { recursive: true });
+  const filePath = path.join(dir, safeName);
+  await fs.promises.writeFile(filePath, Buffer.from(base64, 'base64'));
+  return { path: filePath };
+});
+
+ipcMain.handle('rishify:spotify-import', async (_ev, opts = {}) => {
+  const rawUrl = String(opts.url || '').trim();
+  const match = rawUrl.match(/spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album|track)\/([A-Za-z0-9]+)/i);
+  if (!match) throw new Error('Invalid Spotify playlist, album, or track URL');
+  const kind = match[1].toLowerCase();
+  const spotifyId = match[2];
+  const embedUrl = `https://open.spotify.com/embed/${kind}/${spotifyId}`;
+  const res = await fetch(embedUrl, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+    },
+  });
+  if (!res.ok) throw new Error(`Spotify returned HTTP ${res.status}`);
+  const html = await res.text();
+  const nextMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!nextMatch) throw new Error('Could not parse Spotify embed data');
+  const nextJson = JSON.parse(nextMatch[1]);
+  const entity = nextJson?.props?.pageProps?.state?.data?.entity;
+  if (!entity) throw new Error('Spotify entity not found (make sure the playlist is public)');
+  const title = entity.name || entity.title || 'Spotify Import';
+  const tracks = [];
+  if (kind === 'track') {
+    const artist = Array.isArray(entity.artists) ? entity.artists.map((a) => a.name).filter(Boolean).join(', ') : '';
+    tracks.push({
+      title: entity.name || title,
+      artist,
+      duration: Math.floor(Number(entity.duration || 0) / 1000),
+    });
+  } else {
+    for (const t of entity.trackList || []) {
+      const tTitle = t.title || t.name;
+      if (!tTitle) continue;
+      const tArtist =
+        t.subtitle ||
+        (Array.isArray(t.artists) ? t.artists.map((a) => a.name).filter(Boolean).join(', ') : '');
+      tracks.push({
+        title: tTitle,
+        artist: tArtist,
+        duration: Math.floor(Number(t.duration || 0) / 1000),
+      });
+    }
+  }
+  return { id: spotifyId, kind, title, tracks };
+});
+
 ipcMain.handle('rishify:window-minimize', (ev) => {
   const win = BrowserWindow.fromWebContents(ev.sender);
   if (win && !win.isDestroyed()) win.minimize();
@@ -241,7 +313,14 @@ function createWindow() {
     },
   });
 
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html')).catch((err) => {
+    dialog.showErrorBox('Rishify Load Error', String(err && err.stack ? err.stack : err));
+  });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -249,14 +328,26 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
-  streamService.startProxy().catch(() => {});
-  streamService.warmup().catch(() => {});
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
   });
-});
+
+  app.whenReady().then(() => {
+    streamService.startProxy().catch(() => {});
+    streamService.warmup().catch(() => {});
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('before-quit', () => {
   try {

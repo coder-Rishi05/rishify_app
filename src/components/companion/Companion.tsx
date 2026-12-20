@@ -500,7 +500,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
             role="status"
             aria-live="polite"
             onClick={() => setBubbleText(null)}
-            className={`absolute w-max max-w-[min(220px,calc(100vw-24px))] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text)] cursor-pointer rishify-surface-enter ${
+            className={`absolute w-max max-w-[min(220px,calc(100vw-24px))] whitespace-normal break-words px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text)] cursor-pointer rishify-surface-enter ${
               bubbleAlign.vertical === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'
             } ${bubbleAlign.horizontal === 'left' ? 'left-0' : 'right-0'}`}
             style={{
@@ -546,14 +546,14 @@ export function Companion({ appReady }: { appReady: boolean }) {
       {/* Game-style dialogue box (intro / tour) */}
       {activePage && (
         <div
-          className={`fixed inset-x-0 z-[60] flex justify-center px-3 ${
+          className={`fixed inset-x-0 z-[60] flex justify-center px-3 pointer-events-none ${
             hasQueue ? 'bottom-[136px] lg:bottom-[104px]' : 'bottom-[70px] lg:bottom-[24px]'
           }`}
         >
           <div
             role="dialog"
             aria-label="Rishi companion dialogue"
-            className="relative w-full max-w-[640px] p-4 sm:p-5 rishify-surface-enter"
+            className="relative w-full max-w-[640px] p-4 sm:p-5 rishify-surface-enter pointer-events-auto"
             style={{
               backgroundColor: 'var(--surface-container-high)',
               border: 'var(--border-width) solid var(--border)',

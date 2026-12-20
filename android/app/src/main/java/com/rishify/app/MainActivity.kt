@@ -9,4 +9,13 @@ class MainActivity : BridgeActivity() {
         registerPlugin(RishifyExtractorPlugin::class.java)
         super.onCreate(savedInstanceState)
     }
+
+    override fun onPause() {
+        super.onPause()
+        // Keep WebView JS timers & audio playback alive when app moves to background
+        bridge?.webView?.let { wv ->
+            wv.onResume()
+            wv.resumeTimers()
+        }
+    }
 }

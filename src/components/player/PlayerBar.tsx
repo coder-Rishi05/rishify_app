@@ -92,14 +92,14 @@ export function PlayerBar() {
       {errorToast && (
         <div
           role="status"
-          className="fixed left-4 sm:left-auto right-4 bottom-36 lg:bottom-24 z-50 flex items-center justify-between gap-2.5 max-w-[calc(100vw-2rem)] rounded-xl border border-amber-500/30 bg-[var(--surface)]/95 backdrop-blur px-3.5 py-2 text-xs text-amber-200 shadow-xl"
+          className="fixed left-3 right-3 sm:left-auto sm:right-4 bottom-36 lg:bottom-24 z-50 flex items-center justify-between gap-2.5 max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-xl border border-amber-500/30 bg-[var(--surface-container-high)]/95 backdrop-blur px-3.5 py-2 text-xs text-amber-500 shadow-xl"
         >
-          <span>{errorToast}</span>
+          <span className="min-w-0 break-words">{errorToast}</span>
           <button
             type="button"
             onClick={clearError}
             aria-label="Dismiss notification"
-            className="text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+            className="text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer shrink-0"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -153,6 +153,18 @@ export function PlayerBar() {
           </button>
 
           <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={toggleShuffle}
+              aria-label="Toggle shuffle"
+              aria-pressed={shuffle}
+              title={shuffle ? 'Shuffle on' : 'Shuffle off'}
+              className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                shuffle ? 'text-[var(--accent)] bg-[var(--accent)]/10' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Shuffle className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={toggleNowPlayingOpen}
@@ -226,16 +238,7 @@ export function PlayerBar() {
       <footer className="hidden lg:grid fixed inset-x-0 bottom-0 z-40 h-[88px] grid-cols-[minmax(220px,1fr)_minmax(340px,1.5fr)_minmax(200px,1fr)] items-center gap-4 border-t border-[var(--border)] bg-[var(--bg-base)]/95 backdrop-blur px-5">
         {/* Left: Art + Metadata */}
         <div className="flex items-center gap-3.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate(`/video/${encodeURIComponent(currentTrack.id)}?t=${Math.floor(currentTime)}`)}
-            aria-label="Watch video mode"
-            title="Switch to Video Mode"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
-          >
-            <Film className="h-4 w-4" />
-          </button>
-
+          {/* Video mode button removed — single accessible control in footer */}
           <button
             type="button"
             onClick={toggleNowPlayingOpen}
@@ -250,15 +253,7 @@ export function PlayerBar() {
               iconClassName="h-6 w-6 text-[var(--text-3)]"
             />
           </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/video/${encodeURIComponent(currentTrack.id)}?t=${Math.floor(currentTime)}`)}
-            aria-label="Watch video mode"
-            title="Switch to Video Mode"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
-          >
-            <Film className="h-4 w-4" />
-          </button>
+          {/* Video mode button removed — single accessible control in footer */}
 
           <button
             type="button"
@@ -390,15 +385,6 @@ export function PlayerBar() {
                   : 'Sleep'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => navigate(`/video/${encodeURIComponent(currentTrack.id)}?t=${Math.floor(currentTime)}`)}
-            aria-label="Watch video mode"
-            title="Switch to Video Mode"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
-          >
-            <Film className="h-4 w-4" />
-          </button>
 
           <button
             type="button"

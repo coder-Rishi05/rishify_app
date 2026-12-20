@@ -14,7 +14,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 
-const MAX_RANGE_CHUNK = 262_144; // 256 KiB — googlevideo rejects larger spans with 403
+const MAX_RANGE_CHUNK = 524_288; // 512 KiB per upstream range fetch (piped seamlessly)
 const DEEP_PROBE_OFFSET = 1_572_864;
 const UPSTREAM_FETCH_TIMEOUT_MS = 30_000;
 const RESULT_CACHE_MS = 20 * 60 * 1000;
@@ -307,29 +307,28 @@ async function handleProxyRequest(req, res) {
   }
 
   const parsed = parseRangeHeader(req.headers.range, entry.len);
-  let upstreamRange;
-  if (parsed) {
-    if (Number.isFinite(entry.len) && entry.len > 0 && parsed.start >= entry.len) {
-      res.writeHead(416, {
-        ...corsHeaders(),
-        'Content-Range': `bytes */${entry.len}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': 0,
-        'Cache-Control': 'no-store',
-      });
-      res.end();
-      return;
-    }
-    const cappedEnd = Math.min(parsed.end ?? parsed.start + MAX_RANGE_CHUNK - 1, parsed.start + MAX_RANGE_CHUNK - 1);
-    upstreamRange = `bytes=${parsed.start}-${cappedEnd}`;
-  } else {
-    upstreamRange = `bytes=0-${MAX_RANGE_CHUNK - 1}`;
+  const startByte = parsed ? parsed.start : 0;
+  const isOpenEnded = !parsed || parsed.end === undefined;
+  const firstEnd = isOpenEnded
+    ? startByte + MAX_RANGE_CHUNK - 1
+    : Math.min(parsed.end, startByte + MAX_RANGE_CHUNK - 1);
+  if (parsed && Number.isFinite(entry.len) && entry.len > 0 && startByte >= entry.len) {
+    res.writeHead(416, {
+      ...corsHeaders(),
+      'Content-Range': `bytes */${entry.len}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': 0,
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
   }
+  let upstreamRange = `bytes=${startByte}-${firstEnd}`;
 
   const controller = new AbortController();
   const onClose = () => controller.abort();
   res.on('close', onClose);
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  let timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
     const upstreamHeaders = {
@@ -396,22 +395,31 @@ async function handleProxyRequest(req, res) {
       return;
     }
 
+    const totalLen =
+      parseTotalFromContentRange(upstream.headers.get('content-range')) ||
+      (Number.isFinite(entry.len) && entry.len > 0 ? entry.len : undefined);
+    if (totalLen && !entry.len) entry.len = totalLen;
+
     const headers = {
       ...corsHeaders(),
       'Accept-Ranges': 'bytes',
       'Content-Type': upstream.headers.get('content-type') || entry.mime || 'audio/mp4',
       'Cache-Control': 'no-store',
     };
-    const contentLength = upstream.headers.get('content-length');
-    if (contentLength) headers['Content-Length'] = contentLength;
-    const contentRange = upstream.headers.get('content-range');
-    if (contentRange) headers['Content-Range'] = contentRange;
 
-    if (upstream.statusText) {
-      res.writeHead(upstream.status === 206 ? 206 : upstream.status, upstream.statusText, headers);
+    const streamContinuously = req.method === 'GET' && isOpenEnded && totalLen && totalLen > firstEnd + 1;
+    if (streamContinuously) {
+      headers['Content-Length'] = String(totalLen - startByte);
+      headers['Content-Range'] = `bytes ${startByte}-${totalLen - 1}/${totalLen}`;
     } else {
-      res.writeHead(upstream.status === 206 ? 206 : upstream.status, headers);
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) headers['Content-Length'] = contentLength;
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) headers['Content-Range'] = contentRange;
     }
+
+    const respStatus = parsed || streamContinuously ? 206 : upstream.status === 206 ? 206 : upstream.status;
+    res.writeHead(respStatus, headers);
 
     if (req.method === 'HEAD' || !upstream.body) {
       try {
@@ -423,29 +431,71 @@ async function handleProxyRequest(req, res) {
       return;
     }
 
-    const reader = upstream.body.getReader();
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (res.destroyed) {
-          controller.abort();
-          break;
+    const pipeBody = async (bodyStream) => {
+      let bytesRead = 0;
+      const reader = bodyStream.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (res.destroyed) {
+            controller.abort();
+            return -1;
+          }
+          bytesRead += value.byteLength;
+          if (!res.write(Buffer.from(value))) {
+            await new Promise((resolve) => res.once('drain', resolve));
+          }
         }
-        if (!res.write(Buffer.from(value))) {
-          await new Promise((resolve) => res.once('drain', resolve));
+        return bytesRead;
+      } finally {
+        try {
+          reader.releaseLock();
+        } catch {
+          // ignore
         }
       }
-      res.end();
+    };
+
+    try {
+      const firstCount = await pipeBody(upstream.body);
+      if (firstCount < 0 || !streamContinuously) {
+        res.end();
+        return;
+      }
+
+      let nextOffset = startByte + firstCount;
+      while (nextOffset < totalLen && !res.destroyed && !controller.signal.aborted) {
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+        const chunkEnd = Math.min(totalLen - 1, nextOffset + MAX_RANGE_CHUNK - 1);
+        const nextRes = await fetch(entry.url, {
+          method: 'GET',
+          headers: {
+            'User-Agent': entry.userAgent,
+            Accept: '*/*',
+            Range: `bytes=${nextOffset}-${chunkEnd}`,
+          },
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        if (!nextRes.ok && nextRes.status !== 206) {
+          try {
+            await nextRes.body?.cancel();
+          } catch {
+            // ignore
+          }
+          break;
+        }
+        if (!nextRes.body) break;
+        const n = await pipeBody(nextRes.body);
+        if (n <= 0) break;
+        nextOffset += n;
+      }
+      if (!res.destroyed) res.end();
     } catch {
       try {
         res.destroy();
-      } catch {
-        // ignore
-      }
-    } finally {
-      try {
-        reader.releaseLock();
       } catch {
         // ignore
       }

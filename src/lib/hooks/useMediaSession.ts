@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '../../store/player';
+import { isNativeApk, RishifyExtractor } from '../nativeExtractor';
 
 export function useMediaSession(): void {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -89,6 +90,78 @@ export function useMediaSession(): void {
       safeSetHandler('stop', null);
     };
   }, [resume, pause, next, prev, seek]);
+
+  // Native Android MediaStyle notification + lockscreen/headset controls
+  useEffect(() => {
+    if (!isNativeApk() || !RishifyExtractor.addListener) return;
+    let removed = false;
+    let handle: { remove: () => Promise<void> } | null = null;
+
+    void RishifyExtractor.addListener('mediaAction', (ev) => {
+      switch (ev.action) {
+        case 'play':
+          void resume();
+          break;
+        case 'pause':
+          pause();
+          break;
+        case 'next':
+          void next();
+          break;
+        case 'prev':
+          void prev();
+          break;
+        case 'seek':
+          if (typeof ev.position === 'number') seek(ev.position);
+          break;
+      }
+    }).then((h) => {
+      if (removed) void h.remove();
+      else handle = h;
+    });
+
+    return () => {
+      removed = true;
+      if (handle) void handle.remove();
+    };
+  }, [resume, pause, next, prev, seek]);
+
+  const lastNativeSyncRef = useRef<{ trackId: string; isPlaying: boolean; timeSec: number }>({
+    trackId: '',
+    isPlaying: false,
+    timeSec: -1,
+  });
+
+  useEffect(() => {
+    if (!isNativeApk()) return;
+    if (!currentTrack) {
+      if (lastNativeSyncRef.current.trackId) {
+        lastNativeSyncRef.current = { trackId: '', isPlaying: false, timeSec: -1 };
+        void RishifyExtractor.clearMediaNotification?.().catch(() => undefined);
+      }
+      return;
+    }
+
+    const isPlaying = status === 'playing' || status === 'loading' || status === 'resolving';
+    const timeSec = Math.floor(currentTime);
+    const prevSync = lastNativeSyncRef.current;
+
+    // Update immediately on track/state change, or throttle position sync to every 5s
+    const changedState = prevSync.trackId !== currentTrack.id || prevSync.isPlaying !== isPlaying;
+    const seekJumped = Math.abs(timeSec - prevSync.timeSec) >= 5;
+    if (!changedState && !seekJumped) return;
+
+    lastNativeSyncRef.current = { trackId: currentTrack.id, isPlaying, timeSec };
+    void RishifyExtractor.updateMediaNotification?.({
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+      album: currentTrack.album ?? 'Rishify',
+      artwork: currentTrack.artwork,
+      isPlaying,
+      duration: Number.isFinite(duration) ? duration : 0,
+      position: Math.max(0, currentTime),
+    }).catch(() => undefined);
+  }, [currentTrack, status, currentTime, duration]);
 
   // Sync playback state & position state every tick
   useEffect(() => {

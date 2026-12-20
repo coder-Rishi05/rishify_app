@@ -1,5 +1,15 @@
 package com.rishify.app.plugin
 
+import android.Manifest
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -49,6 +59,28 @@ class RishifyExtractorPlugin : Plugin() {
         super.load()
         ensureInitialized()
         ensureProxyRunning()
+        RishifyMediaService.actionHandler = { action, positionSec ->
+            val payload = JSObject().apply {
+                put("action", action)
+                if (positionSec != null) put("position", positionSec)
+            }
+            notifyListeners("mediaAction", payload)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                activity?.let { act ->
+                    ActivityCompat.requestPermissions(
+                        act,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        4107
+                    )
+                }
+            }
+        }
     }
 
     data class ProxyEntry(
@@ -71,7 +103,7 @@ class RishifyExtractorPlugin : Plugin() {
             "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         private const val ANDROID_VR_CLIENT_VERSION = "1.65.10"
         private const val GAPIS = "https://youtubei.googleapis.com/youtubei/v1"
-        private const val MAX_RANGE_CHUNK = 262_144L // 256 KiB — googlevideo rejects larger spans with 403
+        private const val MAX_RANGE_CHUNK = 524_288L // 512 KiB per upstream range fetch (piped seamlessly)
         private const val TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val secureRandom = SecureRandom()
@@ -546,7 +578,11 @@ class RishifyExtractorPlugin : Plugin() {
                         .header("Accept", "*/*")
 
                     // Cap every Range span to MAX_RANGE_CHUNK so googlevideo never
-                    // rejects a big seek with 403. Handles bytes=a-b, bytes=a- and bytes=-n.
+                    // rejects a big seek with 403. For open-ended GET ranges (bytes=a-),
+                    // stream consecutive chunks seamlessly over the same socket so <audio>
+                    // never stalls every few seconds.
+                    var startByte = 0L
+                    var isOpenEnded = true
                     var rangeToSend = "bytes=0-${MAX_RANGE_CHUNK - 1}"
                     if (!rangeHeader.isNullOrBlank()) {
                         val match = Regex("bytes=(\\d*)-(\\d*)").find(rangeHeader)
@@ -554,21 +590,28 @@ class RishifyExtractorPlugin : Plugin() {
                             val startRaw = match.groupValues[1]
                             val endRaw = match.groupValues[2]
                             if (startRaw.isEmpty() && endRaw.isNotEmpty()) {
+                                isOpenEnded = false
                                 val suffix = (endRaw.toLongOrNull() ?: MAX_RANGE_CHUNK).coerceIn(1L, MAX_RANGE_CHUNK)
                                 rangeToSend = "bytes=-$suffix"
                             } else if (startRaw.isNotEmpty()) {
-                                val start = startRaw.toLongOrNull() ?: 0L
+                                startByte = startRaw.toLongOrNull() ?: 0L
                                 val endRawNum = endRaw.toLongOrNull()
-                                val cappedEnd = if (endRawNum != null && endRawNum >= start) {
-                                    minOf(endRawNum, start + MAX_RANGE_CHUNK - 1)
+                                if (endRawNum != null && endRawNum >= startByte) {
+                                    isOpenEnded = false
+                                    val cappedEnd = minOf(endRawNum, startByte + MAX_RANGE_CHUNK - 1)
+                                    rangeToSend = "bytes=$startByte-$cappedEnd"
                                 } else {
-                                    start + MAX_RANGE_CHUNK - 1
+                                    isOpenEnded = true
+                                    rangeToSend = "bytes=$startByte-${startByte + MAX_RANGE_CHUNK - 1}"
                                 }
-                                rangeToSend = "bytes=$start-$cappedEnd"
                             }
                         }
                     }
                     reqBuilder.header("Range", rangeToSend)
+
+                    var nextOffset = startByte
+                    var totalLen = -1L
+                    var streamContinuously = false
 
                     httpClient.newCall(reqBuilder.build()).execute().use { up ->
                         val mappedCode = when (up.code) {
@@ -610,7 +653,16 @@ class RishifyExtractorPlugin : Plugin() {
                         val ct = up.header("Content-Type") ?: entry.mime
                         val cr = up.header("Content-Range")
                         val cl = up.header("Content-Length")
-                        val statusCode = if (up.code == 206) 206 else 200
+                        val statusCode = if (up.code == 206 || isOpenEnded) 206 else 200
+
+                        if (!cr.isNullOrBlank()) {
+                            val totalMatch = Regex("bytes\\s+\\d+-\\d+/(\\d+)").find(cr)
+                            totalLen = totalMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+                        }
+                        streamContinuously =
+                            !method.equals("HEAD", ignoreCase = true) &&
+                            isOpenEnded &&
+                            totalLen > startByte + MAX_RANGE_CHUNK
 
                         val sb = StringBuilder()
                         sb.append("HTTP/1.1 ").append(statusCode).append(' ').append(reasonPhrase(statusCode)).append("\r\n")
@@ -619,8 +671,13 @@ class RishifyExtractorPlugin : Plugin() {
                         sb.append("Access-Control-Allow-Origin: *\r\n")
                         sb.append("Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range, Content-Type\r\n")
                         sb.append("Cache-Control: no-store\r\n")
-                        if (!cr.isNullOrBlank()) sb.append("Content-Range: ").append(cr).append("\r\n")
-                        if (!cl.isNullOrBlank()) sb.append("Content-Length: ").append(cl).append("\r\n")
+                        if (streamContinuously) {
+                            sb.append("Content-Range: bytes ").append(startByte).append('-').append(totalLen - 1).append('/').append(totalLen).append("\r\n")
+                            sb.append("Content-Length: ").append(totalLen - startByte).append("\r\n")
+                        } else {
+                            if (!cr.isNullOrBlank()) sb.append("Content-Range: ").append(cr).append("\r\n")
+                            if (!cl.isNullOrBlank()) sb.append("Content-Length: ").append(cl).append("\r\n")
+                        }
                         sb.append("Connection: close\r\n\r\n")
 
                         out.write(sb.toString().toByteArray(Charsets.US_ASCII))
@@ -631,10 +688,40 @@ class RishifyExtractorPlugin : Plugin() {
                                     val n = stream.read(buf)
                                     if (n <= 0) break
                                     out.write(buf, 0, n)
+                                    nextOffset += n
                                 }
                             }
                         }
                         out.flush()
+                    }
+
+                    while (streamContinuously && nextOffset < totalLen) {
+                        val chunkEnd = minOf(totalLen - 1, nextOffset + MAX_RANGE_CHUNK - 1)
+                        val nextReq = Request.Builder()
+                            .url(entry.url)
+                            .header("User-Agent", entry.userAgent)
+                            .header("Accept", "*/*")
+                            .header("Range", "bytes=$nextOffset-$chunkEnd")
+                            .build()
+                        var bytesThisChunk = 0L
+                        httpClient.newCall(nextReq).execute().use { nextUp ->
+                            if (nextUp.code != 200 && nextUp.code != 206) {
+                                streamContinuously = false
+                            } else {
+                                nextUp.body?.byteStream()?.use { stream ->
+                                    val buf = ByteArray(32 * 1024)
+                                    while (true) {
+                                        val n = stream.read(buf)
+                                        if (n <= 0) break
+                                        out.write(buf, 0, n)
+                                        nextOffset += n
+                                        bytesThisChunk += n
+                                    }
+                                }
+                                out.flush()
+                            }
+                        }
+                        if (bytesThisChunk <= 0L) break
                     }
                 } catch (_: Exception) {
                     // client disconnected during seek/skip — normal
@@ -884,6 +971,171 @@ class RishifyExtractorPlugin : Plugin() {
                 call.resolve(res)
             } catch (e: Exception) {
                 call.reject(e.message ?: "Failed to import playlist (make sure it is Public/Unlisted)", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun updateMediaNotification(call: PluginCall) {
+        val title = call.getString("title") ?: "Rishify"
+        val artist = call.getString("artist") ?: ""
+        val album = call.getString("album") ?: "Rishify"
+        val artwork = call.getString("artwork") ?: ""
+        val isPlaying = call.getBoolean("isPlaying") ?: false
+        val durationMs = ((call.getDouble("duration") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+        val positionMs = ((call.getDouble("position") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+
+        try {
+            val intent = Intent(context, RishifyMediaService::class.java).apply {
+                action = RishifyMediaService.ACTION_UPDATE
+                putExtra(RishifyMediaService.EXTRA_TITLE, title)
+                putExtra(RishifyMediaService.EXTRA_ARTIST, artist)
+                putExtra(RishifyMediaService.EXTRA_ALBUM, album)
+                putExtra(RishifyMediaService.EXTRA_ARTWORK, artwork)
+                putExtra(RishifyMediaService.EXTRA_IS_PLAYING, isPlaying)
+                putExtra(RishifyMediaService.EXTRA_DURATION_MS, durationMs)
+                putExtra(RishifyMediaService.EXTRA_POSITION_MS, positionMs)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject(e.message ?: "Failed to update media notification", e)
+        }
+    }
+
+    @PluginMethod
+    fun clearMediaNotification(call: PluginCall) {
+        try {
+            val intent = Intent(context, RishifyMediaService::class.java).apply {
+                action = RishifyMediaService.ACTION_STOP
+            }
+            context.startService(intent)
+            call.resolve()
+        } catch (_: Exception) {
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun saveToDownloads(call: PluginCall) {
+        val rawName = call.getString("fileName")?.trim() ?: "rishify-track.m4a"
+        val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "rishify-track.m4a" }
+        val mime = call.getString("mime")?.substringBefore(";")?.trim()?.ifBlank { "audio/mp4" } ?: "audio/mp4"
+        val base64 = call.getString("base64") ?: ""
+        if (base64.isEmpty()) {
+            call.reject("Missing audio data")
+            return
+        }
+
+        executor.execute {
+            try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Rishify")
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Unable to create Downloads entry")
+                    resolver.openOutputStream(uri)?.use { os ->
+                        os.write(bytes)
+                        os.flush()
+                    } ?: throw IllegalStateException("Unable to open Downloads output stream")
+                    call.resolve(JSObject().put("path", "Downloads/Rishify/$safeName"))
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Rishify"
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = java.io.File(dir, safeName)
+                    file.writeBytes(bytes)
+                    call.resolve(JSObject().put("path", file.absolutePath))
+                }
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Failed to save file to Downloads", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun spotifyImport(call: PluginCall) {
+        val rawUrl = call.getString("url")?.trim() ?: ""
+        val match = Regex("spotify\\.com/(?:intl-[a-z-]+/)?(playlist|album|track)/([A-Za-z0-9]+)").find(rawUrl)
+        if (match == null) {
+            call.reject("Invalid Spotify playlist, album, or track URL")
+            return
+        }
+        val kind = match.groupValues[1]
+        val spotifyId = match.groupValues[2]
+
+        executor.execute {
+            try {
+                val embedUrl = "https://open.spotify.com/embed/$kind/$spotifyId"
+                val req = Request.Builder()
+                    .url(embedUrl)
+                    .header("User-Agent", DESKTOP_UA)
+                    .build()
+                val html = httpClient.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) throw IllegalStateException("Spotify returned HTTP ${res.code}")
+                    res.body?.string() ?: ""
+                }
+                val nextMatch = Regex("<script id=\"__NEXT_DATA__\" type=\"application/json\">([\\s\\S]*?)</script>").find(html)
+                    ?: throw IllegalStateException("Could not parse Spotify embed data")
+                val nextJson = JSONObject(nextMatch.groupValues[1])
+                val entity = nextJson.optJSONObject("props")
+                    ?.optJSONObject("pageProps")
+                    ?.optJSONObject("state")
+                    ?.optJSONObject("data")
+                    ?.optJSONObject("entity")
+                    ?: throw IllegalStateException("Spotify entity not found (is the playlist public?)")
+
+                val title = entity.optString("name").ifBlank { entity.optString("title").ifBlank { "Spotify Import" } }
+                val tracks = JSArray()
+
+                if (kind == "track") {
+                    val artistsArr = entity.optJSONArray("artists")
+                    val artist = if (artistsArr != null && artistsArr.length() > 0) {
+                        (0 until artistsArr.length()).mapNotNull { artistsArr.optJSONObject(it)?.optString("name") }.joinToString(", ")
+                    } else ""
+                    tracks.put(JSObject().apply {
+                        put("title", entity.optString("name").ifBlank { title })
+                        put("artist", artist)
+                        put("duration", (entity.optLong("duration", 0L) / 1000L))
+                    })
+                } else {
+                    val trackList = entity.optJSONArray("trackList") ?: JSONArray()
+                    for (i in 0 until trackList.length()) {
+                        val t = trackList.optJSONObject(i) ?: continue
+                        val tTitle = t.optString("title").ifBlank { t.optString("name") }
+                        if (tTitle.isBlank()) continue
+                        val tArtist = t.optString("subtitle").ifBlank {
+                            val arts = t.optJSONArray("artists")
+                            if (arts != null) (0 until arts.length()).mapNotNull { arts.optJSONObject(it)?.optString("name") }.joinToString(", ") else ""
+                        }
+                        tracks.put(JSObject().apply {
+                            put("title", tTitle)
+                            put("artist", tArtist)
+                            put("duration", (t.optLong("duration", 0L) / 1000L))
+                        })
+                    }
+                }
+
+                call.resolve(JSObject().apply {
+                    put("id", spotifyId)
+                    put("kind", kind)
+                    put("title", title)
+                    put("tracks", tracks)
+                })
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Spotify import failed", e)
             }
         }
     }

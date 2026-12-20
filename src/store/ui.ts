@@ -32,6 +32,7 @@ interface UiState {
   toggleEqOpen: () => void;
   setNowPlayingOpen: (open: boolean) => void;
   toggleNowPlayingOpen: () => void;
+  closeAllOverlays: () => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -166,5 +167,11 @@ export const useUiStore = create<UiState>((set) => ({
         queueOpen: next ? false : s.queueOpen,
         eqOpen: next ? false : s.eqOpen,
       };
+    }),
+  closeAllOverlays: () =>
+    set({
+      queueOpen: false,
+      eqOpen: false,
+      nowPlayingOpen: false,
     }),
 }));

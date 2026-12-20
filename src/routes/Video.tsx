@@ -533,7 +533,7 @@ export function Video() {
               <div
                 onClick={(e) => e.stopPropagation()}
                 role="status"
-                className="absolute bottom-4 left-4 z-20 flex items-center gap-2.5 rounded-xl border border-[var(--accent)]/40 bg-black/85 backdrop-blur px-3.5 py-2 text-xs text-[var(--text)] shadow-xl"
+                className="absolute bottom-3 left-3 right-3 sm:right-auto z-20 flex items-center justify-between sm:justify-start gap-2.5 max-w-[calc(100%-1.5rem)] rounded-xl border border-[var(--accent)]/40 bg-black/85 backdrop-blur px-3 py-2 text-xs text-white shadow-xl"
               >
                 <FastForward className="h-3.5 w-3.5 text-[var(--accent)]" />
                 <span>

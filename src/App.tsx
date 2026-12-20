@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PassphraseGate } from './components/auth/PassphraseGate';
 import { Companion } from './components/companion/Companion';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -28,23 +28,37 @@ import { usePlayerStore } from './store/player';
 import { useUiStore } from './store/ui';
 import { ThemeProvider } from './theme/ThemeProvider';
 
+function RouteOverlayGuard() {
+  const location = useLocation();
+  useEffect(() => {
+    useUiStore.getState().closeAllOverlays();
+  }, [location.pathname, location.search]);
+  return null;
+}
+
 function AuthenticatedDeck() {
   useMediaSession();
   useShortcuts();
   const hasQueue = usePlayerStore((s) => s.queue.length > 0);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Ctrl/Cmd + K opens Command Palette (design.md §12)
+  // Ctrl/Cmd + K opens Command Palette; Escape closes active overlays
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        if (paletteOpen) {
+          setPaletteOpen(false);
+        } else {
+          useUiStore.getState().closeAllOverlays();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [paletteOpen]);
 
   // Android hardware Back button closes active sheets before exiting
   useEffect(() => {
@@ -74,6 +88,7 @@ function AuthenticatedDeck() {
 
   return (
     <Router>
+      <RouteOverlayGuard />
       <div className="h-screen bg-[var(--bg-base)] text-[var(--text)] flex overflow-hidden">
         <Sidebar />
         <div className="flex-1 flex flex-col min-w-0 lg:m-2 lg:rf-panel overflow-hidden">

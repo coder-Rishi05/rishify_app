@@ -2,6 +2,7 @@ import type { TrackDTO } from '../types/track';
 import { api, ApiError } from './api';
 import { removeOfflineDownload, sanitizeSnapshot } from './db/queries';
 import { db } from './db/schema';
+import { getOnDeviceExtractor } from './nativeExtractor';
 
 export const DEFAULT_OFFLINE_CAP_BYTES = 8 * 1024 * 1024 * 1024; // 8 GiB
 const OFFLINE_CAP_KEY = 'rishify_offline_cap_bytes_v1';
@@ -146,9 +147,67 @@ export function pauseOfflineDownload(trackId: string): void {
   }
 }
 
+function buildAudioFileName(track: TrackDTO, mime: string): string {
+  const base = `${track.artist ? `${track.artist} - ` : ''}${track.title}`
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120) || track.id;
+  const lower = mime.toLowerCase();
+  const ext = lower.includes('webm')
+    ? 'webm'
+    : lower.includes('ogg')
+      ? 'ogg'
+      : lower.includes('mpeg') || lower.includes('mp3')
+        ? 'mp3'
+        : 'm4a';
+  return `${base}.${ext}`;
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Exports a downloaded audio Blob to the user's local Downloads/Rishify folder
+ * (Android MediaStore/Downloads, Electron Downloads/Rishify, or browser file download).
+ */
+export async function saveBlobToLocalDownloads(track: TrackDTO, blob: Blob, mime: string): Promise<string | null> {
+  const fileName = buildAudioFileName(track, mime);
+  const local = getOnDeviceExtractor();
+  if (local?.saveToDownloads) {
+    const base64 = await blobToBase64(blob);
+    const res = await local.saveToDownloads({ fileName, mime, base64 });
+    return res.path;
+  }
+
+  if (typeof document !== 'undefined') {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    window.setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1000);
+    return fileName;
+  }
+  return null;
+}
+
 /**
  * Downloads (or resumes a partial download of) a track via Range requests into IndexedDB,
- * then assembles the final Blob and enforces the LRU size cap.
+ * saves a copy to local device Downloads, and enforces the LRU size cap.
  */
 export async function downloadTrackForOffline(track: TrackDTO): Promise<void> {
   if (activeControllers.has(track.id)) return;
@@ -157,6 +216,7 @@ export async function downloadTrackForOffline(track: TrackDTO): Promise<void> {
   const existingBlob = await db.offlineBlobs.get(track.id);
   if (existingBlob) {
     await db.offlineMeta.update(track.id, { lastAccessedAt: Date.now(), status: 'complete' });
+    await saveBlobToLocalDownloads(track, existingBlob.blob, existingBlob.mime).catch(() => undefined);
     return;
   }
 
@@ -315,6 +375,7 @@ export async function downloadTrackForOffline(track: TrackDTO): Promise<void> {
       });
     });
 
+    await saveBlobToLocalDownloads(track, blob, mime).catch(() => undefined);
     await evictLruToCap(getOfflineCapBytes(), track.id);
   } catch (err) {
     const currentMeta = await db.offlineMeta.get(track.id);

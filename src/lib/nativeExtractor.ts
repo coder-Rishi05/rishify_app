@@ -32,6 +32,31 @@ export interface RishifyExtractorPlugin {
     limit?: number;
   }): Promise<RadioResponse>;
   playlist(opts: { url: string }): Promise<PlaylistImportResponse>;
+  saveToDownloads?(opts: {
+    fileName: string;
+    mime: string;
+    base64: string;
+  }): Promise<{ path: string }>;
+  spotifyImport?(opts: { url: string }): Promise<{
+    id: string;
+    kind: string;
+    title: string;
+    tracks: Array<{ title: string; artist: string; duration?: number }>;
+  }>;
+  updateMediaNotification?(opts: {
+    title: string;
+    artist: string;
+    album?: string;
+    artwork?: string;
+    isPlaying: boolean;
+    duration?: number;
+    position?: number;
+  }): Promise<void>;
+  clearMediaNotification?(): Promise<void>;
+  addListener?(
+    eventName: 'mediaAction',
+    listenerFunc: (event: { action: 'play' | 'pause' | 'next' | 'prev' | 'seek'; position?: number }) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export const RishifyExtractor =
@@ -46,6 +71,8 @@ declare global {
       resolve: RishifyExtractorPlugin['resolve'];
       radio: RishifyExtractorPlugin['radio'];
       playlist: RishifyExtractorPlugin['playlist'];
+      saveToDownloads?: RishifyExtractorPlugin['saveToDownloads'];
+      spotifyImport?: RishifyExtractorPlugin['spotifyImport'];
       windowMinimize?: () => Promise<void>;
       windowMaximize?: () => Promise<void>;
       windowClose?: () => Promise<void>;

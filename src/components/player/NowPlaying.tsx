@@ -1,39 +1,74 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
   Disc3,
+  Film,
+  Heart,
+  ListMusic,
   Loader2,
   Mic2,
   Music,
+  Pause,
+  Play,
   Radio,
   RefreshCw,
+  Repeat,
+  Repeat1,
   Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
 import type { LyricsResponse } from '../../lib/api';
+import { toggleFavorite } from '../../lib/db/queries';
+import { db } from '../../lib/db/schema';
 import { formatDuration } from '../../lib/format';
 import { fetchLyricsCached, findActiveLyricIndex } from '../../lib/lyrics';
 import { usePlayerStore } from '../../store/player';
 import { useUiStore } from '../../store/ui';
+import { DownloadButton } from '../track/DownloadButton';
 import { TrackArtwork } from '../track/TrackArtwork';
+import { SeekBar } from './SeekBar';
 
 export function NowPlaying() {
-  const { nowPlayingOpen, setNowPlayingOpen } = useUiStore();
+  const navigate = useNavigate();
+  const { nowPlayingOpen, setNowPlayingOpen, toggleEqOpen, toggleQueueOpen } = useUiStore();
   const {
     queue,
     currentTrack,
     status,
     currentTime,
+    duration,
+    buffered,
     activeClient,
     activeItag,
     radioSeeding,
     sessionListenedSec,
     sessionThresholdSec,
     sessionScrobbled,
+    shuffle,
+    repeat,
+    togglePlay,
+    next,
+    prev,
     seek,
     playRadio,
+    toggleShuffle,
+    cycleRepeat,
   } = usePlayerStore();
+
+  const favRecord = useLiveQuery(
+    () => (currentTrack ? db.favorites.get(currentTrack.id) : undefined),
+    [currentTrack?.id],
+  );
+  const isFav = Boolean(favRecord);
+  const isBusy = status === 'resolving' || status === 'loading';
+  const isPlaying = status === 'playing';
 
   const [lyrics, setLyrics] = useState<LyricsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -201,60 +236,177 @@ export function NowPlaying() {
         </div>
       ) : (
         <>
-          {/* Track Showcase Card */}
-          <div className="p-4 border-b border-[var(--border)] space-y-3 shrink-0 bg-gradient-to-b from-white/[0.03] to-transparent">
-            <div className="flex items-center gap-3.5">
-              <div className="h-16 w-16 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shrink-0 shadow-lg">
+          {/* Spotify-style Now Playing Card + Audio Player */}
+          <div className="p-4 border-b border-[var(--border)] space-y-3.5 shrink-0 bg-gradient-to-b from-[var(--surface)]/60 to-transparent">
+            <div className="flex flex-col items-center text-center gap-3">
+              <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shadow-xl shrink-0">
                 <TrackArtwork
                   src={currentTrack.artwork}
                   alt={currentTrack.title}
                   unavailable={currentTrack.unavailable}
-                  iconClassName="h-7 w-7 text-[var(--text-3)]"
+                  iconClassName="h-14 w-14 text-[var(--text-3)]"
                 />
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-[var(--text)] truncate">{currentTrack.title}</p>
-                <p className="text-xs text-[var(--text-2)] truncate">{currentTrack.artist}</p>
-                {currentTrack.album && (
-                  <p className="text-[11px] text-[var(--text-3)] truncate">{currentTrack.album}</p>
-                )}
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                  {activeClient && (
-                    <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-[var(--text-2)]">
-                      {activeClient}
-                      {activeItag ? ` · ${activeItag}` : ''}
-                    </span>
+
+              <div className="w-full min-w-0 flex items-center justify-between gap-2 text-left">
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-bold text-[var(--text)] truncate">{currentTrack.title}</p>
+                  <p className="text-xs text-[var(--text-2)] truncate">{currentTrack.artist}</p>
+                  {currentTrack.album && (
+                    <p className="text-[11px] text-[var(--text-3)] truncate">{currentTrack.album}</p>
                   )}
-                  <span
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
-                      sessionScrobbled
-                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                        : 'bg-[var(--surface)] text-[var(--text-2)]'
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <DownloadButton track={currentTrack} />
+                  <button
+                    type="button"
+                    onClick={() => void toggleFavorite(currentTrack)}
+                    aria-label={isFav ? 'Remove from Favorites' : 'Save to Favorites'}
+                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                      isFav ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
                     }`}
                   >
-                    {sessionScrobbled ? (
-                      <>
-                        <CheckCircle2 className="h-2.5 w-2.5" />
-                        <span>Scrobbled</span>
-                      </>
-                    ) : (
-                      <span>
-                        Scrobble {scrobblePct}% ({formatDuration(scrobbleRemaining)} left)
-                      </span>
-                    )}
-                  </span>
+                    <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                  </button>
                 </div>
               </div>
+            </div>
+
+            {/* Seek bar */}
+            <SeekBar
+              currentTime={currentTime}
+              duration={duration}
+              buffered={buffered}
+              onSeek={seek}
+            />
+
+            {/* Transport Controls */}
+            <div className="flex items-center justify-between gap-2 px-2">
               <button
                 type="button"
-                onClick={() => void playRadio(currentTrack)}
-                disabled={radioSeeding}
-                title="Seed Radio queue from this track"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 hover:bg-[var(--accent)]/25 px-3 py-1.5 text-[11px] font-semibold text-[var(--accent)] shrink-0 cursor-pointer disabled:opacity-50"
+                onClick={toggleShuffle}
+                aria-label="Toggle shuffle"
+                aria-pressed={shuffle}
+                title={shuffle ? 'Shuffle on' : 'Shuffle off'}
+                className={`p-2 rounded-full transition-colors cursor-pointer ${
+                  shuffle ? 'text-[var(--accent)] bg-[var(--accent)]/12' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                }`}
               >
-                <Radio className={`h-3.5 w-3.5 ${radioSeeding ? 'animate-pulse' : ''}`} />
-                <span>Radio</span>
+                <Shuffle className="h-4 w-4" />
               </button>
+
+              <button
+                type="button"
+                onClick={() => void prev()}
+                aria-label="Previous track"
+                className="p-2 rounded-full text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              >
+                <SkipBack className="h-5 w-5 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void togglePlay()}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="h-12 w-12 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] flex items-center justify-center shadow-lg transition-transform hover:scale-105 cursor-pointer"
+              >
+                {isBusy ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : isPlaying ? (
+                  <Pause className="h-5 w-5 fill-current" />
+                ) : (
+                  <Play className="h-5 w-5 fill-current ml-0.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void next()}
+                aria-label="Next track"
+                className="p-2 rounded-full text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              >
+                <SkipForward className="h-5 w-5 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                onClick={cycleRepeat}
+                aria-label={`Repeat: ${repeat}`}
+                title={`Repeat: ${repeat}`}
+                className={`p-2 rounded-full transition-colors cursor-pointer ${
+                  repeat !== 'off' ? 'text-[var(--accent)] bg-[var(--accent)]/12' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                }`}
+              >
+                {repeat === 'one' ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+              </button>
+            </div>
+
+            {/* Meta badges & quick actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                {activeClient && (
+                  <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-[var(--text-2)]">
+                    {activeClient}
+                    {activeItag ? ` · ${activeItag}` : ''}
+                  </span>
+                )}
+                <span
+                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                    sessionScrobbled
+                      ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                      : 'bg-[var(--surface)] text-[var(--text-2)]'
+                  }`}
+                >
+                  {sessionScrobbled ? (
+                    <>
+                      <CheckCircle2 className="h-2.5 w-2.5" />
+                      <span>Scrobbled</span>
+                    </>
+                  ) : (
+                    <span>Scrobble {scrobblePct}% ({formatDuration(scrobbleRemaining)} left)</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNowPlayingOpen(false);
+                    navigate(`/video/${encodeURIComponent(currentTrack.id)}?t=${Math.floor(currentTime)}`);
+                  }}
+                  title="Video Mode"
+                  className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  <Film className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleEqOpen}
+                  title="Audio Studio & EQ"
+                  className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleQueueOpen}
+                  title="Queue"
+                  className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  <ListMusic className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void playRadio(currentTrack)}
+                  disabled={radioSeeding}
+                  title="Seed Radio queue from this track"
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 hover:bg-[var(--accent)]/25 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] cursor-pointer disabled:opacity-50"
+                >
+                  <Radio className={`h-3 w-3 ${radioSeeding ? 'animate-pulse' : ''}`} />
+                  <span>Radio</span>
+                </button>
+              </div>
             </div>
 
             {customSearchOpen && (

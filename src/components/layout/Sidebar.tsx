@@ -17,6 +17,7 @@ import { createPlaylist } from '../../lib/db/queries';
 import { db } from '../../lib/db/schema';
 import { usePlayerStore } from '../../store/player';
 import { useThemeStore } from '../../store/theme';
+import { useUiStore } from '../../store/ui';
 import { ImportYouTubePlaylistModal } from '../playlist/ImportYouTubePlaylistModal';
 import { RishifyMark } from '../splash/RishifyMark';
 
@@ -101,6 +102,7 @@ export function Sidebar() {
             to={to}
             end={to === '/'}
             data-tour={tour}
+            onClick={() => useUiStore.getState().closeAllOverlays()}
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2 text-sm font-medium transition-colors ${
                 isActive
