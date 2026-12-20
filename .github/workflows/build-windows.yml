@@ -26,17 +26,19 @@ jobs:
 
       - name: Install Electron & youtubei.js
         run: |
-          npm install youtubei.js
-          npm install --no-save electron electron-builder
+          npm install --save youtubei.js
+          npm install --save-dev electron electron-builder
 
       - name: Configure electron-builder package metadata
         shell: pwsh
         run: |
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $electronPkg = Get-Content node_modules/electron/package.json -Raw | ConvertFrom-Json
           $pkg | Add-Member -NotePropertyName main -NotePropertyValue "electron/main.cjs" -Force
           $pkg | Add-Member -NotePropertyName build -NotePropertyValue @{
             appId = "com.rishify.desktop"
             productName = "Rishify"
+            electronVersion = $electronPkg.version
             directories = @{ output = "release" }
             files = @(
               "dist/**/*",
@@ -66,6 +68,8 @@ jobs:
           $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding UTF8
 
       - name: Build Windows installer & portable EXE
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --win nsis portable --x64
 
       - name: Upload Rishify Windows builds
