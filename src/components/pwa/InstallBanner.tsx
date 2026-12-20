@@ -19,7 +19,7 @@ export function InstallBanner() {
     return (
       <div
         role="status"
-        className="fixed left-4 sm:left-auto right-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-24 z-50 flex items-center justify-between gap-3 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--accent)]/40 bg-[#121814]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
+        className="fixed left-4 sm:left-auto right-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-24 z-50 flex items-center justify-between gap-3 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--accent)]/40 bg-[var(--surface-container-high)]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
       >
         <RefreshCw className="h-4 w-4 text-[var(--accent)] shrink-0" />
         <span>New version ready</span>
@@ -42,7 +42,7 @@ export function InstallBanner() {
     <div
       role="region"
       aria-label="Install Rishify app"
-      className="fixed inset-x-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:inset-x-auto lg:right-4 lg:bottom-6 z-40 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[#141815]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
+      className="fixed inset-x-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:inset-x-auto lg:right-4 lg:bottom-6 z-40 flex items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--surface-container-high)]/95 backdrop-blur px-3.5 py-2.5 text-xs text-[var(--text)] shadow-2xl"
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <Download className="h-4 w-4 text-[var(--accent)] shrink-0" />

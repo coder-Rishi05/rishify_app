@@ -84,6 +84,48 @@ export async function markTrackUnavailable(
   });
 }
 
+/**
+ * Earlier builds persisted transient stream failures as permanent "unavailable"
+ * flags on tracks, favorites, recents and playlists. That made auto-skipped songs
+ * stay dead forever even after the upstream issue cleared. Reset those flags on
+ * startup — runtime skips are now session-only and never poison stored data.
+ */
+export async function clearLegacyUnavailableMarks(): Promise<void> {
+  try {
+    await db.transaction('rw', db.tracks, db.favorites, db.recents, db.playlists, async () => {
+      await db.tracks
+        .filter((t) => Boolean(t.unavailable))
+        .modify({ unavailable: false });
+
+      const favs = await db.favorites.filter((f) => Boolean(f.track?.unavailable)).toArray();
+      for (const fav of favs) {
+        await db.favorites.update(fav.trackId, {
+          track: { ...fav.track, unavailable: false },
+        });
+      }
+
+      const recs = await db.recents.filter((r) => Boolean(r.track?.unavailable)).toArray();
+      for (const rec of recs) {
+        await db.recents.update(rec.trackId, {
+          track: { ...rec.track, unavailable: false },
+        });
+      }
+
+      const playlists = await db.playlists.toArray();
+      for (const pl of playlists) {
+        if (pl.id !== undefined && pl.tracks.some((t) => t.unavailable)) {
+          await db.playlists.update(pl.id, {
+            tracks: pl.tracks.map((t) => (t.unavailable ? { ...t, unavailable: false } : t)),
+            updatedAt: Date.now(),
+          });
+        }
+      }
+    });
+  } catch {
+    // ignore migration failures
+  }
+}
+
 export async function recordRecentPlay(track: TrackDTO): Promise<void> {
   const snap = sanitizeSnapshot({ ...track, unavailable: false });
   const now = Date.now();

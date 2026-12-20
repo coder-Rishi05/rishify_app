@@ -1,7 +1,9 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+const { createStreamService } = require('./streaming.cjs');
 
 let ytPromise = null;
+const streamService = createStreamService();
 
 async function getInnertube() {
   if (!ytPromise) {
@@ -124,43 +126,12 @@ ipcMain.handle('rishify:resolve', async (_ev, opts = {}) => {
   const videoId = String(opts.videoId || '').trim();
   const mode = opts.mode === 'video' ? 'video' : 'audio';
   if (!videoId) throw new Error('Missing videoId');
-
-  const yt = await getInnertube();
-  const info = await yt.getBasicInfo(videoId);
-  const formats = [
-    ...(info.streaming_data?.adaptive_formats || []),
-    ...(info.streaming_data?.formats || []),
-  ];
-
-  let picked = null;
-  if (mode === 'video') {
-    picked =
-      formats.find((f) => f.itag === 18 && f.has_audio && f.has_video) ||
-      formats.find((f) => f.itag === 22 && f.has_audio && f.has_video) ||
-      formats.find((f) => f.has_audio && f.has_video);
-  } else {
-    for (const itag of [251, 140, 250, 139, 18]) {
-      const m = formats.find((f) => f.itag === itag && f.has_audio);
-      if (m) {
-        picked = m;
-        break;
-      }
-    }
-    if (!picked) picked = formats.find((f) => f.has_audio);
-  }
-
-  if (!picked) throw new Error(`No playable stream found for ${videoId}`);
-
-  const url = await picked.decipher(yt.session.player);
-  return {
-    streamUrl: url,
-    mime: picked.mime_type || (mode === 'video' ? 'video/mp4' : 'audio/mp4'),
-    bitrate: picked.average_bitrate || picked.bitrate || 0,
-    itag: picked.itag,
-    duration: Number(info.basic_info?.duration) || 0,
-    expiresAt: Date.now() + 3_600_000,
-    client: 'electron-local',
-  };
+  return streamService.resolveForRenderer({
+    videoId,
+    mode,
+    preferMuxed: opts.preferMuxed === true,
+    excludeClients: Array.isArray(opts.excludeClients) ? opts.excludeClients : [],
+  });
 });
 
 ipcMain.handle('rishify:radio', async (_ev, opts = {}) => {
@@ -235,13 +206,31 @@ ipcMain.handle('rishify:playlist', async (_ev, opts = {}) => {
   };
 });
 
+ipcMain.handle('rishify:window-minimize', (ev) => {
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  if (win && !win.isDestroyed()) win.minimize();
+});
+
+ipcMain.handle('rishify:window-maximize', (ev) => {
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  if (!win || win.isDestroyed()) return;
+  if (win.isMaximized()) win.unmaximize();
+  else win.maximize();
+});
+
+ipcMain.handle('rishify:window-close', (ev) => {
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  if (win && !win.isDestroyed()) win.close();
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 620,
-    backgroundColor: '#0f0d1c',
+    frame: false,
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     title: 'Rishify',
     webPreferences: {
@@ -261,10 +250,20 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  streamService.startProxy().catch(() => {});
+  streamService.warmup().catch(() => {});
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('before-quit', () => {
+  try {
+    streamService.stopProxy();
+  } catch {
+    // ignore shutdown errors
+  }
 });
 
 app.on('window-all-closed', () => {

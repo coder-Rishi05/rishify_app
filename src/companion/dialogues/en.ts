@@ -117,8 +117,6 @@ export const EN_DIALOGUES: DialoguePack = {
     ],
   },
   themeChanged: {
-    Signature: 'Signature. Classic Rishify.',
-    Daylight: 'Lights on. Mind your eyes, {name}.',
     AMOLED: 'Pure black. Your battery says thanks.',
     Cozy: "Lamps on. Let's stay in a while.",
     Sakura: 'Hanami season. Lovely pick.',

@@ -459,7 +459,7 @@ export function Video() {
 
       {/* Video Player Surface */}
       {!activeVideoId ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[#121214] p-10 text-center space-y-4">
+        <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center space-y-4">
           <p className="text-sm text-[var(--text-2)] font-medium">No video selected</p>
           <p className="text-xs text-[var(--text-3)]">
             Enter a YouTube video ID below or open Watch Video from any track menu.
@@ -555,7 +555,7 @@ export function Video() {
           </div>
 
           {/* Custom Controls Bar */}
-          <div className="bg-[#0e0e10] border-t border-[var(--border)] px-4 py-3 space-y-2.5">
+          <div className="bg-[var(--bg-elev)] border-t border-[var(--border)] px-4 py-3 space-y-2.5">
             {/* Seek Bar with SponsorBlock Markers */}
             <div className="flex items-center gap-3">
               <span className="text-[11px] font-mono tabular-nums text-[var(--text-2)] w-10 text-right">

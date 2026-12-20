@@ -354,7 +354,7 @@ export function Stats() {
       </div>
 
       {/* Yearly Wrap Spotlight */}
-      <section className="rounded-2xl border border-[var(--accent)]/30 bg-gradient-to-br from-[#0e2618] via-[#121614] to-[#0a0a0a] p-6 space-y-5 shadow-xl">
+      <section className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface)] p-6 space-y-5 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-11 w-11 rounded-xl bg-[var(--accent)]/20 border border-[var(--accent)]/40 flex items-center justify-center text-[var(--accent)]">

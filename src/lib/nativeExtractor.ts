@@ -24,6 +24,7 @@ export interface RishifyExtractorPlugin {
     videoId: string;
     mode: 'audio' | 'video';
     preferMuxed?: boolean;
+    excludeClients?: string[];
   }): Promise<ResolveResponse>;
   radio(opts: {
     videoId: string;
@@ -45,6 +46,9 @@ declare global {
       resolve: RishifyExtractorPlugin['resolve'];
       radio: RishifyExtractorPlugin['radio'];
       playlist: RishifyExtractorPlugin['playlist'];
+      windowMinimize?: () => Promise<void>;
+      windowMaximize?: () => Promise<void>;
+      windowClose?: () => Promise<void>;
     };
   }
 }

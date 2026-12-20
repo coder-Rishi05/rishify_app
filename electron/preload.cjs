@@ -11,4 +11,7 @@ contextBridge.exposeInMainWorld('rishifyDesktop', {
   resolve: (opts) => ipcRenderer.invoke('rishify:resolve', opts),
   radio: (opts) => ipcRenderer.invoke('rishify:radio', opts),
   playlist: (opts) => ipcRenderer.invoke('rishify:playlist', opts),
+  windowMinimize: () => ipcRenderer.invoke('rishify:window-minimize'),
+  windowMaximize: () => ipcRenderer.invoke('rishify:window-maximize'),
+  windowClose: () => ipcRenderer.invoke('rishify:window-close'),
 });

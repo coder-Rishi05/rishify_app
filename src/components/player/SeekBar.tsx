@@ -85,7 +85,7 @@ export function SeekBar({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onKeyDown={handleKeyDown}
-        className="w-full h-1.5 bg-[var(--surface)] cursor-pointer touch-none relative group focus:outline-none focus-visible:ring-1 focus-visible:ring-[#1ed760]"
+        className="w-full h-1.5 bg-[var(--surface)] cursor-pointer touch-none relative group focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
       >
         <div
           className="absolute inset-y-0 left-0 bg-[var(--surface-hover)] transition-[width] duration-75"

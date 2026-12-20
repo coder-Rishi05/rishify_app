@@ -131,7 +131,14 @@ export function App() {
     void initAuth();
     void hideNativeSplash();
 
+    const healthInterval = window.setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void refreshHealth();
+      }
+    }, 5 * 60 * 1000);
+
     return () => {
+      window.clearInterval(healthInterval);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };

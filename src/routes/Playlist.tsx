@@ -151,7 +151,7 @@ export function Playlist() {
       </Link>
 
       {/* Playlist Header */}
-      <section className="rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[#161a17] to-[#0d0d0f] p-6 flex flex-col sm:flex-row gap-6 items-start sm:items-end">
+      <section className="rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[var(--surface)] to-[var(--bg-elev)] p-6 flex flex-col sm:flex-row gap-6 items-start sm:items-end">
         <div className="h-36 w-36 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shrink-0 flex items-center justify-center">
           <TrackArtwork
             src={coverArt}

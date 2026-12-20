@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.rishify.app',
   appName: 'Rishify',
   webDir: 'dist',
-  backgroundColor: '#0f0d1c',
+  backgroundColor: '#000000',
   android: {
     allowMixedContent: false,
     captureInput: true,
@@ -17,12 +17,12 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchShowDuration: 0,
-      backgroundColor: '#0f0d1c',
+      backgroundColor: '#000000',
       showSpinner: false,
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#0f0d1c',
+      backgroundColor: '#000000',
       overlaysWebView: false,
     },
   },

@@ -6,9 +6,12 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -23,6 +26,9 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -55,7 +61,20 @@ class RishifyExtractorPlugin : Plugin() {
     companion object {
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-        private const val MAX_RANGE_CHUNK = 524_288L // 512 KiB
+        private const val VISIONOS_UA =
+            "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)"
+        private const val VISIONOS_CLIENT_VERSION = "1.04"
+        private const val ANDROID_UA =
+            "com.google.android.youtube/21.03.36(Linux; U; Android 16; en_US; SM-S908E Build/TP1A.220624.014) gzip"
+        private const val ANDROID_CLIENT_VERSION = "21.03.36"
+        private const val ANDROID_VR_UA =
+            "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        private const val ANDROID_VR_CLIENT_VERSION = "1.65.10"
+        private const val GAPIS = "https://youtubei.googleapis.com/youtubei/v1"
+        private const val MAX_RANGE_CHUNK = 262_144L // 256 KiB — googlevideo rejects larger spans with 403
+        private const val TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private val secureRandom = SecureRandom()
 
         @Volatile
         private var initialized = false
@@ -65,6 +84,29 @@ class RishifyExtractorPlugin : Plugin() {
 
         @Volatile
         private var proxyStarted = false
+
+        // The streaming URL returned by YouTube is bound to the User-Agent of the
+        // player request that produced it (e.g. the visionOS app UA). Replaying it
+        // with a desktop UA earns a 403 as soon as playback moves past the first
+        // chunk, which used to look like a "stream error" and auto-skip every track.
+        @Volatile
+        private var streamingPlayerUa = ""
+
+        @Volatile
+        private var lastPlayerUa = ""
+
+        @Volatile
+        private var visionVisitorData = ""
+
+        private data class DirectStream(
+            val url: String,
+            val mime: String,
+            val bitrate: Long,
+            val itag: Int,
+            val ua: String,
+            val durationSec: Long = 0L,
+            val client: String = "newpipe",
+        )
 
         private val proxyEntries = ConcurrentHashMap<String, ProxyEntry>()
         private val proxyExecutor = Executors.newCachedThreadPool()
@@ -83,11 +125,17 @@ class RishifyExtractorPlugin : Plugin() {
                 if (initialized) return
                 NewPipe.init(object : Downloader() {
                     override fun execute(request: org.schabi.newpipe.extractor.downloader.Request): Response {
+                        val requestUa = request.headers().entries
+                            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                            ?.value?.firstOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: DESKTOP_UA
                         val builder = Request.Builder().url(request.url())
                         request.headers().forEach { (key, values) ->
                             values.forEach { value -> builder.addHeader(key, value) }
                         }
-                        if (request.headers()["User-Agent"].isNullOrEmpty()) {
+                        val hasUserAgent = request.headers().keys.any { it.equals("User-Agent", ignoreCase = true) }
+                        if (!hasUserAgent) {
                             builder.header("User-Agent", DESKTOP_UA)
                         }
                         val data = request.dataToSend()
@@ -104,6 +152,12 @@ class RishifyExtractorPlugin : Plugin() {
                             val headerMap = mutableMapOf<String, MutableList<String>>()
                             res.headers.toMultimap().forEach { (k, v) ->
                                 headerMap[k] = v.toMutableList()
+                            }
+                            if (request.url().contains("/youtubei/v1/player")) {
+                                lastPlayerUa = requestUa
+                                if (bodyStr != null && bodyStr.contains("\"streamingData\"")) {
+                                    streamingPlayerUa = requestUa
+                                }
                             }
                             return Response(res.code, res.message, headerMap, bodyStr, res.request.url.toString())
                         }
@@ -138,6 +192,262 @@ class RishifyExtractorPlugin : Plugin() {
             }
         }
 
+        private fun httpPostJson(
+            url: String,
+            ua: String,
+            headers: Map<String, String>,
+            body: String,
+        ): JSONObject? {
+            val builder = Request.Builder()
+                .url(url)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", ua)
+            headers.forEach { (k, v) -> builder.header(k, v) }
+            return try {
+                httpClient.newCall(builder.build()).execute().use { res ->
+                    val text = if (res.isSuccessful) res.body?.string() else null
+                    if (text.isNullOrEmpty()) null else JSONObject(text)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun generateToken(length: Int = 11): String {
+            val sb = StringBuilder(length)
+            repeat(length) { sb.append(TOKEN_ALPHABET[secureRandom.nextInt(TOKEN_ALPHABET.length)]) }
+            return sb.toString()
+        }
+
+        private fun isPlayable(json: JSONObject): Boolean {
+            val status = json.optJSONObject("playabilityStatus")?.optString("status") ?: ""
+            if (status.isNotEmpty()) return status == "OK"
+            return json.optJSONObject("streamingData") != null
+        }
+
+        private fun buildVisionosContext(visitorData: String): JSONObject {
+            val client = JSONObject()
+                .put("clientName", "VISIONOS")
+                .put("clientVersion", VISIONOS_CLIENT_VERSION)
+                .put("clientScreen", "WATCH")
+                .put("platform", "MOBILE")
+                .put("deviceMake", "Apple")
+                .put("deviceModel", "RealityDevice17,1")
+                .put("osName", "visionOS")
+                .put("osVersion", "26.6.0.23O770")
+                .put("hl", "en")
+                .put("gl", "US")
+                .put("utcOffsetMinutes", 0)
+            if (visitorData.isNotEmpty()) client.put("visitorData", visitorData)
+            return JSONObject()
+                .put("client", client)
+                .put("request", JSONObject().put("internalExperimentFlags", JSONArray()).put("useSsl", true))
+                .put("user", JSONObject().put("lockedSafetyMode", false))
+        }
+
+        private fun fetchVisionVisitorData(force: Boolean = false): String {
+            if (!force && visionVisitorData.isNotEmpty()) return visionVisitorData
+            val json = httpPostJson(
+                "$GAPIS/visitor_id?prettyPrint=false",
+                VISIONOS_UA,
+                mapOf("X-Goog-Api-Format-Version" to "2"),
+                JSONObject().put("context", buildVisionosContext("")).toString(),
+            ) ?: return ""
+            val data = json.optJSONObject("responseContext")?.optString("visitorData") ?: ""
+            if (data.isNotEmpty()) visionVisitorData = data
+            return data
+        }
+
+        private fun visionosPlayer(videoId: String): JSONObject? {
+            fun request(visitorData: String): JSONObject? {
+                val body = JSONObject()
+                    .put("context", buildVisionosContext(visitorData))
+                    .put("videoId", videoId)
+                    .put("contentCheckOk", true)
+                    .put("racyCheckOk", true)
+                return httpPostJson(
+                    "$GAPIS/player?prettyPrint=false&t=${generateToken()}&id=${URLEncoder.encode(videoId, "UTF-8")}",
+                    VISIONOS_UA,
+                    mapOf("X-Goog-Api-Format-Version" to "2"),
+                    body.toString(),
+                )
+            }
+
+            var visitor = fetchVisionVisitorData()
+            var json = request(visitor)
+            if (json == null || !isPlayable(json)) {
+                // Visitor tokens can go stale — refresh once and retry.
+                visitor = fetchVisionVisitorData(force = true)
+                if (visitor.isNotEmpty()) json = request(visitor)
+            }
+            return json
+        }
+
+        private fun parseDirectFormat(
+            format: JSONObject,
+            ua: String,
+            defaultMime: String,
+            durationSec: Long,
+            client: String,
+        ): DirectStream? {
+            val url = format.optString("url")
+            if (url.isEmpty()) return null
+            val mime = format.optString("mimeType").ifEmpty { defaultMime }
+            val bitrate = format.optLong("bitrate", format.optLong("averageBitrate", 0L))
+            val itag = format.optInt("itag", 0)
+            return DirectStream(url, mime, bitrate, itag, ua, durationSec, client)
+        }
+
+        private fun directVisionosAudio(videoId: String): DirectStream? {
+            val json = visionosPlayer(videoId) ?: return null
+            if (!isPlayable(json)) return null
+            val adaptive = json.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return null
+            val duration = json.optJSONObject("videoDetails")?.optString("lengthSeconds")?.toLongOrNull() ?: 0L
+            val audio = mutableListOf<JSONObject>()
+            for (i in 0 until adaptive.length()) {
+                val f = adaptive.optJSONObject(i) ?: continue
+                if (!f.optString("mimeType").startsWith("audio/")) continue
+                if (f.optString("url").isEmpty()) continue
+                audio.add(f)
+            }
+            if (audio.isEmpty()) return null
+            // AAC/M4A (itag 140) plays everywhere on Android WebView; fall back to the
+            // highest-bitrate audio-only adaptive format.
+            val preferred = intArrayOf(140, 251, 139, 250, 249)
+            var chosen: JSONObject? = null
+            for (want in preferred) {
+                chosen = audio.firstOrNull { it.optInt("itag") == want }
+                if (chosen != null) break
+            }
+            if (chosen == null) chosen = audio.maxByOrNull { it.optLong("bitrate", 0L) }
+            return chosen?.let { parseDirectFormat(it, VISIONOS_UA, "audio/mp4", duration, "innertube-visionos") }
+        }
+
+        private fun directMuxedStream(
+            videoId: String,
+            clientName: String,
+            ua: String,
+            clientVersion: String,
+        ): DirectStream? {
+            val client = JSONObject()
+                .put("clientName", clientName)
+                .put("clientVersion", clientVersion)
+                .put("hl", "en")
+                .put("gl", "US")
+            if (clientName == "ANDROID_VR") {
+                client
+                    .put("deviceMake", "Oculus")
+                    .put("deviceModel", "Quest 3")
+                    .put("androidSdkVersion", 32)
+                    .put("osName", "Android")
+                    .put("osVersion", "12L")
+            } else {
+                client
+                    .put("osName", "Android")
+                    .put("osVersion", "13")
+                    .put("userAgent", ua)
+                    .put("platform", "MOBILE")
+                    .put("androidSdkVersion", 36)
+            }
+            val body = JSONObject()
+                .put("videoId", videoId)
+                .put("racyCheckOk", true)
+                .put("contentCheckOk", true)
+                .put(
+                    "playbackContext",
+                    JSONObject().put(
+                        "contentPlaybackContext",
+                        JSONObject().put("vis", 0).put("splay", false).put("lactMilliseconds", "-1"),
+                    ),
+                )
+                .put(
+                    "context",
+                    JSONObject()
+                        .put("client", client)
+                        .put("user", JSONObject().put("lockedSafetyMode", false))
+                        .put("request", JSONObject().put("useSsl", true).put("internalExperimentFlags", JSONArray())),
+                )
+            val headers = mapOf(
+                "Origin" to "https://www.youtube.com",
+                "X-Goog-Api-Format-Version" to "2",
+                "X-Youtube-Client-Name" to if (clientName == "ANDROID_VR") "28" else "3",
+                "X-Youtube-Client-Version" to clientVersion,
+            )
+            val json = httpPostJson(
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&alt=json",
+                ua,
+                headers,
+                body.toString(),
+            ) ?: return null
+            if (!isPlayable(json)) return null
+            val streamingData = json.optJSONObject("streamingData") ?: return null
+            val formats = streamingData.optJSONArray("formats") ?: return null
+            val duration = json.optJSONObject("videoDetails")?.optString("lengthSeconds")?.toLongOrNull() ?: 0L
+            val clientLabel = "innertube-${clientName.lowercase()}"
+            val all = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+                .filter { it.optString("url").isNotEmpty() }
+            if (all.isEmpty()) return null
+
+            // Muxed progressive formats (itag 18 = 360p MP4, 22 = 720p MP4) play in a
+            // single <video> element and are not PoToken-gated.
+            var chosen: JSONObject? = null
+            for (want in intArrayOf(18, 22)) {
+                chosen = all.firstOrNull { it.optInt("itag") == want }
+                if (chosen != null) break
+            }
+            if (chosen == null) chosen = all.maxByOrNull { it.optLong("bitrate", 0L) }
+            return chosen?.let { parseDirectFormat(it, ua, "video/mp4", duration, clientLabel) }
+        }
+
+        private fun resolveViaNewPipe(videoId: String, mode: String): DirectStream? {
+            streamingPlayerUa = ""
+            lastPlayerUa = ""
+            val info = StreamInfo.getInfo(
+                ServiceList.YouTube,
+                "https://www.youtube.com/watch?v=$videoId",
+            )
+            val ua = streamingPlayerUa.ifEmpty { lastPlayerUa.ifEmpty { DESKTOP_UA } }
+            val duration = maxOf(0L, info.duration)
+
+            if (mode == "video") {
+                val bestVideo = info.videoStreams
+                    .filter { it.content.isNotEmpty() }
+                    .sortedByDescending { it.height }
+                    .firstOrNull { it.height in 360..720 }
+                    ?: info.videoStreams.firstOrNull { it.content.isNotEmpty() }
+                    ?: return null
+                return DirectStream(
+                    url = bestVideo.content,
+                    mime = bestVideo.format?.mimeType ?: "video/mp4",
+                    bitrate = bestVideo.bitrate.toLong(),
+                    itag = bestVideo.itag,
+                    ua = ua,
+                    durationSec = duration,
+                    client = "newpipe-visionos",
+                )
+            }
+
+            // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView playback.
+            val bestAudio = info.audioStreams
+                .filter { it.content.isNotEmpty() }
+                .sortedWith(
+                    compareByDescending<AudioStream> {
+                        it.itag == 140 || (it.format?.mimeType?.contains("mp4", ignoreCase = true) == true)
+                    }.thenByDescending { it.averageBitrate }
+                )
+                .firstOrNull() ?: return null
+            return DirectStream(
+                url = bestAudio.content,
+                mime = bestAudio.format?.mimeType ?: "audio/mp4",
+                bitrate = bestAudio.averageBitrate.toLong() * 1000L,
+                itag = bestAudio.itag,
+                ua = ua,
+                durationSec = duration,
+                client = "newpipe-visionos",
+            )
+        }
+
         private fun registerProxyStream(url: String, mime: String, ua: String = DESKTOP_UA): String {
             ensureProxyRunning()
             if (proxyPort <= 0) return url
@@ -162,6 +472,18 @@ class RishifyExtractorPlugin : Plugin() {
             out.write(headers.toByteArray(Charsets.US_ASCII))
             out.write(bytes)
             out.flush()
+        }
+
+        private fun reasonPhrase(code: Int): String = when (code) {
+            200 -> "OK"
+            206 -> "Partial Content"
+            403 -> "Forbidden"
+            404 -> "Not Found"
+            410 -> "Gone"
+            416 -> "Range Not Satisfiable"
+            429 -> "Too Many Requests"
+            502 -> "Bad Gateway"
+            else -> "Upstream"
         }
 
         private fun handleProxyClient(socket: Socket) {
@@ -196,10 +518,17 @@ class RishifyExtractorPlugin : Plugin() {
                             "HTTP/1.1 204 No Content\r\n" +
                                 "Access-Control-Allow-Origin: *\r\n" +
                                 "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" +
-                                "Access-Control-Allow-Headers: Range\r\n" +
+                                "Access-Control-Allow-Headers: Range, Content-Type\r\n" +
+                                "Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range, Content-Type\r\n" +
+                                "Content-Length: 0\r\n" +
                                 "Connection: close\r\n\r\n"
                         out.write(res.toByteArray(Charsets.US_ASCII))
                         out.flush()
+                        return
+                    }
+
+                    if (!method.equals("GET", ignoreCase = true) && !method.equals("HEAD", ignoreCase = true)) {
+                        writeSimpleResponse(out, "405 Method Not Allowed", "Method not allowed")
                         return
                     }
 
@@ -216,41 +545,80 @@ class RishifyExtractorPlugin : Plugin() {
                         .header("User-Agent", entry.userAgent)
                         .header("Accept", "*/*")
 
+                    // Cap every Range span to MAX_RANGE_CHUNK so googlevideo never
+                    // rejects a big seek with 403. Handles bytes=a-b, bytes=a- and bytes=-n.
+                    var rangeToSend = "bytes=0-${MAX_RANGE_CHUNK - 1}"
                     if (!rangeHeader.isNullOrBlank()) {
-                        // Cap open-ended or huge Range spans so googlevideo never rejects with 403
-                        val match = Regex("bytes=(\\d+)-(\\d*)").find(rangeHeader)
+                        val match = Regex("bytes=(\\d*)-(\\d*)").find(rangeHeader)
                         if (match != null) {
-                            val start = match.groupValues[1].toLongOrNull() ?: 0L
-                            val endRaw = match.groupValues[2].toLongOrNull()
-                            val cappedEnd = if (endRaw != null && endRaw >= start) {
-                                minOf(endRaw, start + MAX_RANGE_CHUNK - 1)
-                            } else {
-                                start + MAX_RANGE_CHUNK - 1
+                            val startRaw = match.groupValues[1]
+                            val endRaw = match.groupValues[2]
+                            if (startRaw.isEmpty() && endRaw.isNotEmpty()) {
+                                val suffix = (endRaw.toLongOrNull() ?: MAX_RANGE_CHUNK).coerceIn(1L, MAX_RANGE_CHUNK)
+                                rangeToSend = "bytes=-$suffix"
+                            } else if (startRaw.isNotEmpty()) {
+                                val start = startRaw.toLongOrNull() ?: 0L
+                                val endRawNum = endRaw.toLongOrNull()
+                                val cappedEnd = if (endRawNum != null && endRawNum >= start) {
+                                    minOf(endRawNum, start + MAX_RANGE_CHUNK - 1)
+                                } else {
+                                    start + MAX_RANGE_CHUNK - 1
+                                }
+                                rangeToSend = "bytes=$start-$cappedEnd"
                             }
-                            reqBuilder.header("Range", "bytes=$start-$cappedEnd")
-                        } else {
-                            reqBuilder.header("Range", rangeHeader)
                         }
-                    } else {
-                        reqBuilder.header("Range", "bytes=0-${MAX_RANGE_CHUNK - 1}")
                     }
+                    reqBuilder.header("Range", rangeToSend)
 
                     httpClient.newCall(reqBuilder.build()).execute().use { up ->
-                        val statusText = when (up.code) {
-                            200 -> "200 OK"
-                            206 -> "206 Partial Content"
-                            416 -> "416 Range Not Satisfiable"
-                            else -> "${up.code} ${up.message.ifBlank { "Upstream" }}"
+                        val mappedCode = when (up.code) {
+                            403, 410 -> 410
+                            else -> up.code
                         }
+
+                        if (mappedCode != 200 && mappedCode != 206) {
+                            // Expired/gated streams become 410 Gone, throttling stays 429,
+                            // and bad ranges become 416 — all with CORS headers so the
+                            // player can react (recover or skip) instead of hanging.
+                            val bodyText = when (mappedCode) {
+                                410 -> "Upstream stream expired (${up.code})"
+                                429 -> "Upstream stream throttled"
+                                416 -> ""
+                                else -> "Upstream HTTP ${up.code}"
+                            }
+                            val bodyBytes = bodyText.toByteArray(Charsets.UTF_8)
+                            val sb = StringBuilder()
+                            sb.append("HTTP/1.1 ").append(mappedCode).append(' ').append(reasonPhrase(mappedCode)).append("\r\n")
+                            sb.append("Access-Control-Allow-Origin: *\r\n")
+                            sb.append("Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range, Content-Type\r\n")
+                            if (mappedCode == 416) {
+                                val cr = up.header("Content-Range")
+                                sb.append("Content-Range: ").append(if (!cr.isNullOrBlank()) cr else "bytes */*").append("\r\n")
+                            }
+                            sb.append("Content-Type: text/plain; charset=utf-8\r\n")
+                            sb.append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+                            sb.append("Cache-Control: no-store\r\n")
+                            sb.append("Connection: close\r\n\r\n")
+                            out.write(sb.toString().toByteArray(Charsets.US_ASCII))
+                            if (!method.equals("HEAD", ignoreCase = true) && bodyBytes.isNotEmpty()) {
+                                out.write(bodyBytes)
+                            }
+                            out.flush()
+                            return
+                        }
+
                         val ct = up.header("Content-Type") ?: entry.mime
                         val cr = up.header("Content-Range")
                         val cl = up.header("Content-Length")
+                        val statusCode = if (up.code == 206) 206 else 200
 
                         val sb = StringBuilder()
-                        sb.append("HTTP/1.1 ").append(statusText).append("\r\n")
+                        sb.append("HTTP/1.1 ").append(statusCode).append(' ').append(reasonPhrase(statusCode)).append("\r\n")
                         sb.append("Content-Type: ").append(ct).append("\r\n")
                         sb.append("Accept-Ranges: bytes\r\n")
                         sb.append("Access-Control-Allow-Origin: *\r\n")
+                        sb.append("Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range, Content-Type\r\n")
+                        sb.append("Cache-Control: no-store\r\n")
                         if (!cr.isNullOrBlank()) sb.append("Content-Range: ").append(cr).append("\r\n")
                         if (!cl.isNullOrBlank()) sb.append("Content-Length: ").append(cl).append("\r\n")
                         sb.append("Connection: close\r\n\r\n")
@@ -258,7 +626,7 @@ class RishifyExtractorPlugin : Plugin() {
                         out.write(sb.toString().toByteArray(Charsets.US_ASCII))
                         if (!method.equals("HEAD", ignoreCase = true)) {
                             up.body?.byteStream()?.use { stream ->
-                                val buf = ByteArray(16 * 1024)
+                                val buf = ByteArray(32 * 1024)
                                 while (true) {
                                     val n = stream.read(buf)
                                     if (n <= 0) break
@@ -376,72 +744,42 @@ class RishifyExtractorPlugin : Plugin() {
             try {
                 ensureInitialized()
                 ensureProxyRunning()
-                val info = StreamInfo.getInfo(
-                    ServiceList.YouTube,
-                    "https://www.youtube.com/watch?v=$videoId"
-                )
 
-                var upstreamUrl = ""
-                var mime = "audio/mp4"
-                var bitrate = 0
-                var itag = 0
-
-                if (mode == "video") {
-                    val bestVideo = info.videoStreams
-                        .filter { it.content.isNotEmpty() }
-                        .sortedByDescending { it.height }
-                        .firstOrNull { it.height in 360..720 }
-                        ?: info.videoStreams.firstOrNull { it.content.isNotEmpty() }
-                    if (bestVideo != null) {
-                        upstreamUrl = bestVideo.content
-                        mime = bestVideo.format?.mimeType ?: "video/mp4"
-                        bitrate = bestVideo.bitrate
-                        itag = bestVideo.itag
-                    }
+                val stream: DirectStream? = if (mode == "video") {
+                    // visionOS only exposes adaptive streams (no muxed <video> format).
+                    // Direct InnerTube ANDROID / ANDROID_VR clients still return muxed
+                    // itag 18/22 progressive streams for most videos — try them first,
+                    // then fall back to NewPipe's videoStreams.
+                    directMuxedStream(videoId, "ANDROID", ANDROID_UA, ANDROID_CLIENT_VERSION)
+                        ?: directMuxedStream(videoId, "ANDROID_VR", ANDROID_VR_UA, ANDROID_VR_CLIENT_VERSION)
+                        ?: resolveViaNewPipe(videoId, mode)
                 } else {
-                    // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView playback
-                    val bestAudio = info.audioStreams
-                        .filter { it.content.isNotEmpty() }
-                        .sortedWith(
-                            compareByDescending<AudioStream> {
-                                it.itag == 140 || (it.format?.mimeType?.contains("mp4", ignoreCase = true) == true)
-                            }.thenByDescending { it.averageBitrate }
-                        )
-                        .firstOrNull()
-                    if (bestAudio != null) {
-                        upstreamUrl = bestAudio.content
-                        mime = bestAudio.format?.mimeType ?: "audio/mp4"
-                        bitrate = bestAudio.averageBitrate * 1000
-                        itag = bestAudio.itag
-                    } else {
-                        val fallbackMuxed = info.videoStreams
-                            .filter { it.content.isNotEmpty() }
-                            .sortedByDescending { it.itag == 18 }
-                            .firstOrNull()
-                        if (fallbackMuxed != null) {
-                            upstreamUrl = fallbackMuxed.content
-                            mime = fallbackMuxed.format?.mimeType ?: "video/mp4"
-                            bitrate = fallbackMuxed.bitrate
-                            itag = fallbackMuxed.itag
-                        }
-                    }
+                    // Direct visionOS InnerTube returns direct audio URLs without
+                    // waiting for NewPipe's JavaScript player evaluation.
+                    directVisionosAudio(videoId)
+                        ?: resolveViaNewPipe(videoId, mode)
                 }
 
-                if (upstreamUrl.isEmpty()) {
-                    call.reject("No playable stream found for $videoId")
+                if (stream == null || stream.url.isEmpty()) {
+                    val hint = if (mode == "video") {
+                        " Video mode may not be available for this track — try Audio Only."
+                    } else {
+                        ""
+                    }
+                    call.reject("No playable stream found for $videoId.$hint")
                     return@execute
                 }
 
-                val localStreamUrl = registerProxyStream(upstreamUrl, mime, DESKTOP_UA)
+                val localStreamUrl = registerProxyStream(stream.url, stream.mime, stream.ua)
 
                 val res = JSObject().apply {
                     put("streamUrl", localStreamUrl)
-                    put("mime", mime)
-                    put("bitrate", bitrate)
-                    put("itag", itag)
-                    put("duration", maxOf(0L, info.duration))
+                    put("mime", stream.mime)
+                    put("bitrate", stream.bitrate)
+                    put("itag", stream.itag)
+                    put("duration", maxOf(0L, stream.durationSec))
                     put("expiresAt", System.currentTimeMillis() + 3_600_000L)
-                    put("client", "newpipe-loopback")
+                    put("client", stream.client)
                 }
                 call.resolve(res)
             } catch (e: Exception) {

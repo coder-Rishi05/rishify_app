@@ -54,7 +54,7 @@ export function QueueDrawer() {
   return (
     <aside
       aria-label="Playback Queue"
-      className={`fixed top-0 right-0 z-50 w-full sm:w-96 bg-[#0e0e10]/98 backdrop-blur-xl border-l border-[var(--border)] shadow-2xl flex flex-col ${
+      className={`fixed top-0 right-0 z-50 w-full sm:w-96 bg-[var(--bg-elev)]/98 backdrop-blur-xl border-l border-[var(--border)] shadow-2xl flex flex-col ${
         hasQueue
           ? 'bottom-[calc(7.5rem+env(safe-area-inset-bottom))] lg:bottom-[88px]'
           : 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))] lg:bottom-0'

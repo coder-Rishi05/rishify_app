@@ -219,7 +219,7 @@ export function Home() {
   return (
     <div className="space-y-10">
       {/* Hero Banner */}
-      <section className="rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[#141414] via-[#101813] to-[#0a0a0a] p-6 lg:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 lg:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-3 py-1 text-xs font-medium text-[var(--accent)] mb-3">
             <Sparkles className="h-3.5 w-3.5" />
@@ -277,7 +277,7 @@ export function Home() {
               {mixes.map((mix) => (
                 <div
                   key={mix.id}
-                  className="rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[#161a18] via-[#141414] to-[#0e0e10] p-5 flex items-center gap-4 hover:border-[var(--accent)]/40 transition-colors"
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] p-5 flex items-center gap-4 hover:border-[var(--accent)]/40 transition-colors"
                 >
                   <div className="grid grid-cols-2 gap-0.5 h-20 w-20 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shrink-0">
                     {mix.tracks.slice(0, 4).map((t) => (
@@ -395,7 +395,7 @@ export function Home() {
               <span>Dead-Track Probe</span>
             </button>
 
-            <form onSubmit={handlePlayCustom} className="flex items-center gap-2 w-full sm:w-auto">
+            <form onSubmit={handlePlayCustom} className="flex items-center gap-2">
               <input
                 id="custom-video-id"
                 name="videoId"
@@ -403,11 +403,11 @@ export function Home() {
                 value={customId}
                 onChange={(e) => setCustomId(e.target.value)}
                 placeholder="Direct videoId..."
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg-base)] px-3 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)] min-w-0 flex-1 sm:flex-initial sm:w-40"
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg-base)] px-3 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)] w-40"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text)] cursor-pointer shrink-0"
+                className="rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text)] cursor-pointer"
               >
                 Play ID
               </button>

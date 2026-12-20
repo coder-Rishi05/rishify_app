@@ -68,8 +68,6 @@ export const HINGLISH_DIALOGUES: DialoguePack = {
     ],
   },
   themeChanged: {
-    Signature: 'Signature. Classic Rishify.',
-    Daylight: 'Lights on. Aankhon ka dhyan rakhna, {name}.',
     AMOLED: 'Pure black. Battery khush ho gayi.',
     Cozy: 'Lamps on. Thodi der yahin rukte hain.',
     Sakura: 'Hanami vibes. Pyara choice.',

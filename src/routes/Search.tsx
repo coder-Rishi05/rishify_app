@@ -220,7 +220,7 @@ export function Search() {
           <ul
             role="listbox"
             aria-label="Search suggestions"
-            className="absolute z-30 left-0 right-0 mt-2 rounded-2xl border border-[var(--border)] bg-[#161618] shadow-2xl overflow-hidden py-1.5"
+            className="absolute z-30 left-0 right-0 mt-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] shadow-2xl overflow-hidden py-1.5"
           >
             {suggestions.map((suggestion, idx) => (
               <li key={suggestion}>
@@ -264,7 +264,7 @@ export function Search() {
                 }
               }}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1ed760] ${
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                 active
                   ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                   : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--border)]'
@@ -320,7 +320,7 @@ export function Search() {
                   key={mood}
                   type="button"
                   onClick={() => commitQuery(mood, 'song')}
-                  className="rounded-xl border border-[var(--border)] bg-gradient-to-br from-[#171b18] to-[#111113] hover:border-[var(--accent)]/40 p-4 text-left text-sm font-semibold text-[var(--text)] transition-colors cursor-pointer"
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--accent)]/40 p-4 text-left text-sm font-semibold text-[var(--text)] transition-colors cursor-pointer"
                 >
                   {mood}
                 </button>

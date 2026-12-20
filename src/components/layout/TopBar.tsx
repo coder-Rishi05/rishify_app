@@ -1,3 +1,4 @@
+import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -8,10 +9,11 @@ import {
   LogOut,
   Mic2,
   Palette,
+  RefreshCw,
   SlidersHorizontal,
   WifiOff,
 } from 'lucide-react';
-import { isStandaloneApp } from '../../lib/nativeExtractor';
+import { isDesktopApp, isStandaloneApp } from '../../lib/nativeExtractor';
 import { pwaController } from '../../lib/pwa';
 import { usePlayerStore } from '../../store/player';
 import { useThemeStore } from '../../store/theme';
@@ -34,8 +36,19 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
     toggleEqOpen,
     nowPlayingOpen,
     toggleNowPlayingOpen,
+    refreshHealth,
     lock,
   } = useUiStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    void refreshHealth();
+    window.setTimeout(() => {
+      window.location.reload();
+    }, 120);
+  };
   const queueLen = usePlayerStore((s) => s.queue.length);
   const isPlaying = usePlayerStore((s) => s.status === 'playing');
   const eqPreset = usePlayerStore((s) => s.eqPreset);
@@ -52,37 +65,83 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
     Math.abs(playbackRate - 1) > 0.01 ||
     sleepTimerMode !== 'off';
 
+  const desktop = isDesktopApp();
+  const dragStyle = desktop ? ({ WebkitAppRegion: 'drag' } as CSSProperties) : undefined;
+  const noDragStyle = desktop ? ({ WebkitAppRegion: 'no-drag' } as CSSProperties) : undefined;
+
   return (
-    <header className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 max-w-full overflow-hidden">
-      <div className="flex items-center gap-1.5 min-w-0 lg:hidden">
-        <span className="text-[var(--accent)] flex items-center shrink-0">
-          <RishifyMark size={20} live={isPlaying} staticMark={!isPlaying} pixel={isPixel} />
-        </span>
-        <span className="font-bold text-sm sm:text-base tracking-tight text-[var(--text)] lowercase truncate">
-          rishify
-        </span>
-      </div>
-
-      <div className="hidden lg:flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          className="inline-flex items-center gap-2 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs text-[var(--text-3)] transition-colors cursor-pointer"
-          style={{ borderRadius: 'var(--radius-md)' }}
-          aria-label="Open command palette"
-        >
-          <Command className="h-3.5 w-3.5" />
-          <span>Jump, search, switch theme...</span>
-          <kbd
-            className="ml-2 px-1.5 py-0.5 text-[10px] border border-[var(--border)] bg-[var(--bg-elev)] text-[var(--text-2)]"
-            style={{ fontFamily: 'var(--font-mono)', borderRadius: '4px' }}
+    <header
+      style={dragStyle}
+      onDoubleClick={desktop ? () => void window.rishifyDesktop?.windowMaximize?.() : undefined}
+      className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 max-w-full overflow-hidden"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        {desktop && (
+          <div
+            style={noDragStyle}
+            className="group/traffic flex items-center gap-2 shrink-0 pr-1"
+            aria-label="Window controls"
           >
-            Ctrl K
-          </kbd>
-        </button>
+            <button
+              type="button"
+              onClick={() => void window.rishifyDesktop?.windowClose?.()}
+              aria-label="Close window"
+              title="Close"
+              className="h-3 w-3 rounded-full bg-[#ff5f57] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+            >
+              <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">×</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void window.rishifyDesktop?.windowMinimize?.()}
+              aria-label="Minimize window"
+              title="Minimize"
+              className="h-3 w-3 rounded-full bg-[#febc2e] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+            >
+              <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">−</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void window.rishifyDesktop?.windowMaximize?.()}
+              aria-label="Maximize window"
+              title="Maximize"
+              className="h-3 w-3 rounded-full bg-[#28c840] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+            >
+              <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">+</span>
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 min-w-0 lg:hidden">
+          <span className="text-[var(--accent)] flex items-center shrink-0">
+            <RishifyMark size={20} live={isPlaying} staticMark={!isPlaying} pixel={isPixel} />
+          </span>
+          <span className="font-bold text-sm sm:text-base tracking-tight text-[var(--text)] lowercase truncate">
+            rishify
+          </span>
+        </div>
+
+        <div style={noDragStyle} className="hidden lg:flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="inline-flex items-center gap-2 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs text-[var(--text-3)] transition-colors cursor-pointer"
+            style={{ borderRadius: 'var(--radius-md)' }}
+            aria-label="Open command palette"
+          >
+            <Command className="h-3.5 w-3.5" />
+            <span>Jump, search, switch theme...</span>
+            <kbd
+              className="ml-2 px-1.5 py-0.5 text-[10px] border border-[var(--border)] bg-[var(--bg-elev)] text-[var(--text-2)]"
+              style={{ fontFamily: 'var(--font-mono)', borderRadius: '4px' }}
+            >
+              Ctrl K
+            </kbd>
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <div style={noDragStyle} className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {!isOnline && (
           <div
             className="inline-flex items-center gap-1.5 border border-amber-500/30 bg-amber-500/10 px-2 sm:px-2.5 py-1 text-xs text-amber-500"
@@ -194,6 +253,18 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           <ListMusic className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Queue</span>
           {queueLen > 0 && <span className="tabular-nums text-[11px]">{queueLen}</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleRefresh}
+          aria-label="Refresh app"
+          title="Refresh (Ctrl+R)"
+          className="inline-flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2 sm:px-2.5 py-1 text-xs text-[var(--text-2)] transition-colors cursor-pointer"
+          style={{ borderRadius: 'var(--radius-md)' }}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[var(--accent)]' : ''}`} />
+          <span className="hidden xl:inline">Refresh</span>
         </button>
 
         {!isStandaloneApp() && (

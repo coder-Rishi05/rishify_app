@@ -75,7 +75,7 @@ export function TrackRow({
       tabIndex={0}
       onClick={() => onPlay(item, index)}
       onKeyDown={handleKeyDown}
-      className={`group h-16 px-3 rounded-xl flex items-center gap-3 transition-colors cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1ed760] ${
+      className={`group h-16 px-3 rounded-xl flex items-center gap-3 transition-colors cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
         isActive ? 'bg-[var(--surface-hover)]' : 'hover:bg-[var(--surface)]'
       } ${item.unavailable || isDimmedOffline ? 'opacity-45 grayscale' : ''}`}
     >

@@ -28,7 +28,7 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
       tabIndex={0}
       onClick={() => onSelect(item)}
       onKeyDown={handleKeyDown}
-      className={`group relative text-left rounded-xl border p-3.5 transition-colors cursor-pointer min-w-[160px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1ed760] ${
+      className={`group relative text-left rounded-xl border p-3.5 transition-colors cursor-pointer min-w-[160px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
         isActive
           ? 'border-[var(--accent)]/60 bg-[var(--surface-hover)]'
           : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]'

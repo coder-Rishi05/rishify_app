@@ -178,6 +178,7 @@ export const api = {
         videoId,
         mode,
         preferMuxed: options?.preferMuxed,
+        excludeClients: options?.excludeClients,
       });
     }
     return request<ResolveResponse>(

@@ -190,7 +190,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
               >
                 <Heart
                   className={`h-3.5 w-3.5 ${
-                    isFav ? 'text-[var(--accent)] fill-[#1ed760]' : 'text-[var(--text-2)]'
+                    isFav ? 'text-[var(--accent)] fill-current' : 'text-[var(--text-2)]'
                   }`}
                 />
                 <span>{isFav ? 'Remove from Favorites' : 'Save to Favorites'}</span>

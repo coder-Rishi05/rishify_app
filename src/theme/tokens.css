@@ -33,9 +33,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* Dynamic runtime tokens (updated by palette extractor / visualizer) */
-  --art-1: #ff7eb0;
-  --art-2: #ffd166;
-  --art-3: #6c5ce7;
+  --art-1: #f4f4f4;
+  --art-2: #a1a1a1;
+  --art-3: #262626;
   --energy: 0;
 
   /* Default font scale */
@@ -63,73 +63,9 @@
 }
 
 /* ==========================================================================
-   Theme: Signature (Default — Indigo-ink night, pink accent)
+   Theme: AMOLED (Default — True black, mono accent, battery friendly)
    ========================================================================== */
 :root,
-:root[data-theme="signature"] {
-  color-scheme: dark;
-  --bg-base: #0f0d1c;
-  --bg-elev: #161329;
-  --surface: #1f1b35;
-  --surface-hover: #292446;
-  --surface-container-high: #262140;
-  --border: #2e2850;
-  --text: #f4f1ff;
-  --text-2: #c5bddf;
-  --text-3: #998fbc;
-  --accent: #ff7eb0;
-  --accent-hover: #ff99c2;
-  --on-accent: #1a0b14;
-  --accent-2: #ffd166;
-  --danger: #ff5c77;
-  --success: #4be3a4;
-  --scrim: rgba(9, 7, 18, 0.72);
-  --glow: 0 0 28px rgba(255, 126, 176, 0.3);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --border-width: 1px;
-  --grain-opacity: 0.03;
-  --blur: 18px;
-}
-
-/* ==========================================================================
-   Theme: Daylight (Cool paper light)
-   ========================================================================== */
-:root[data-theme="daylight"] {
-  color-scheme: light;
-  --bg-base: #f3f4f8;
-  --bg-elev: #ffffff;
-  --surface: #e9ebf3;
-  --surface-hover: #dde1ec;
-  --surface-container-high: #ffffff;
-  --border: #d5d9e8;
-  --text: #15162b;
-  --text-2: #414563;
-  --text-3: #64698a;
-  --accent: #d6246e;
-  --accent-hover: #b81b5c;
-  --on-accent: #ffffff;
-  --accent-2: #3b5bdb;
-  --danger: #c92a2a;
-  --success: #0b7a52;
-  --scrim: rgba(21, 22, 43, 0.42);
-  --shadow-1: 0 2px 8px rgba(21, 22, 43, 0.07);
-  --shadow-2: 0 14px 36px rgba(21, 22, 43, 0.14);
-  --glow: 0 0 20px rgba(214, 36, 110, 0.18);
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 18px;
-  --border-width: 1px;
-  --grain-opacity: 0;
-  --blur: 14px;
-}
-
-/* ==========================================================================
-   Theme: AMOLED (True black, mono accent, battery friendly)
-   ========================================================================== */
 :root[data-theme="amoled"] {
   color-scheme: dark;
   --bg-base: #000000;
@@ -266,8 +202,8 @@
   color-scheme: light;
   --bg-base: #0f380f;
   --bg-elev: #0f380f;
-  --surface: #306230;
-  --surface-hover: #306230;
+  --surface: #1e461e;
+  --surface-hover: #295729;
   --surface-container-high: #0f380f;
   --border: #8bac0f;
   --text: #9bbc0f;
@@ -598,8 +534,8 @@
   opacity: 0.9;
 }
 
-:root[data-theme="signature"] .rishify-aurora-mesh {
-  opacity: 0.14;
+:root[data-theme="amoled"] .rishify-aurora-mesh {
+  opacity: 0;
 }
 
 :root[data-theme="sakura"] .rishify-aurora-mesh {

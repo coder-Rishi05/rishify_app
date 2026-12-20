@@ -3,9 +3,9 @@ import { api, ApiError } from './api';
 import { isStandaloneApp } from './nativeExtractor';
 import { AudioGraph, EQ_FREQUENCIES, EQ_PRESETS, type DeckId } from './audioGraph';
 import {
+  clearLegacyUnavailableMarks,
   getOfflineBlob,
   getRecentTrackIds,
-  getUnavailableMap,
   markTrackUnavailable,
   recordPlayEvent,
   recordRecentPlay,
@@ -34,10 +34,25 @@ class OfflineNotCachedError extends Error {
   }
 }
 
+function isPermanentStreamError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  if (!msg) return false;
+  return (
+    msg.includes('invalid videoid') ||
+    msg.includes('private video') ||
+    msg.includes('video unavailable') ||
+    msg.includes('not available') ||
+    msg.includes('has been removed') ||
+    msg.includes('no playable stream found') ||
+    msg.includes('no stream clients available') ||
+    msg.includes('sign in to confirm')
+  );
+}
+
 const PREFS_KEY = 'rishify_player_prefs_v1';
 const RECENT20_KEY = 'rishify_recent20_v1';
-const MAX_RECOVERY_ATTEMPTS = 3;
-const STALL_TIMEOUT_MS = 2500;
+const MAX_RECOVERY_ATTEMPTS = 4;
+const STALL_TIMEOUT_MS = 12_000;
 const GAPLESS_PRELOAD_SEC = 8;
 const RADIO_SEED_WINDOW_SEC = 18;
 const RADIO_HISTORY_LIMIT = 20;
@@ -325,12 +340,8 @@ class AudioEngine {
         });
       }
 
-      void getUnavailableMap().then((map) => {
-        if (Object.keys(map).length > 0) {
-          this.unavailableIds = { ...map, ...this.unavailableIds };
-          this.emit();
-        }
-      });
+      // Auto-skipped flags are session-only; purge any legacy persisted flags.
+      void clearLegacyUnavailableMarks();
 
       void getRecentTrackIds(RADIO_HISTORY_LIMIT).then((dbIds) => {
         if (dbIds.length > 0) {
@@ -738,6 +749,7 @@ class AudioEngine {
       this.clearStallTimer();
       if (!el.paused && this.status === 'loading') {
         this.status = 'playing';
+        this.clearRecoveryNotice();
         if (this.lastRecoveryAt < 0) {
           this.recoveryAttempts = 0;
         }
@@ -752,9 +764,10 @@ class AudioEngine {
       if (deck !== this.activeDeck) return;
       this.clearStallTimer();
       this.status = 'playing';
-      if (this.lastRecoveryAt < 0) {
-        this.recoveryAttempts = 0;
-      }
+      this.clearRecoveryNotice();
+      // Once playback genuinely resumes, clear recovery state so a later blip gets fresh retries
+      this.lastRecoveryAt = -1;
+      this.recoveryAttempts = 0;
       this.failedChainCount = 0;
       const activeTrack = this.getCurrentTrack();
       if (activeTrack) {
@@ -772,6 +785,11 @@ class AudioEngine {
         this.stopRafLoop();
         this.emit();
       }
+    });
+
+    el.addEventListener('progress', () => {
+      if (deck !== this.activeDeck) return;
+      this.clearStallTimer();
     });
 
     el.addEventListener('waiting', () => {
@@ -803,8 +821,22 @@ class AudioEngine {
     });
   }
 
+  private clearSessionUnavailable(ids: string[]): void {
+    if (ids.length === 0) return;
+    let changed = false;
+    const next = { ...this.unavailableIds };
+    for (const id of ids) {
+      if (next[id]) {
+        delete next[id];
+        changed = true;
+      }
+    }
+    if (changed) this.unavailableIds = next;
+  }
+
   public async playTrack(track: TrackDTO): Promise<void> {
-    this.queue = [track];
+    this.clearSessionUnavailable([track.id]);
+    this.queue = [{ ...track, unavailable: false }];
     this.currentIndex = 0;
     this.failedChainCount = 0;
     this.preloadedNext = null;
@@ -813,7 +845,9 @@ class AudioEngine {
 
   public async playQueue(tracks: TrackDTO[], startIndex = 0): Promise<void> {
     if (tracks.length === 0) return;
-    this.queue = [...tracks];
+    this.clearSessionUnavailable(tracks.map((t) => t.id));
+    this.queue = tracks.map((t) => (t.unavailable ? { ...t, unavailable: false } : t));
+    this.currentIndex = 0;
     this.failedChainCount = 0;
     this.preloadedNext = null;
     const safeIdx = clamp(startIndex, 0, tracks.length - 1);
@@ -944,6 +978,13 @@ class AudioEngine {
 
   public async jumpToQueueIndex(index: number): Promise<void> {
     if (index < 0 || index >= this.queue.length) return;
+    const target = this.queue[index];
+    if (target) {
+      this.clearSessionUnavailable([target.id]);
+      if (target.unavailable) {
+        this.queue = this.queue.map((t, i) => (i === index ? { ...t, unavailable: false } : t));
+      }
+    }
     this.failedChainCount = 0;
     await this.loadAndPlayIndex(index);
   }
@@ -1340,9 +1381,14 @@ class AudioEngine {
       }
     }
 
-    const nextIdx = this.currentIndex + 1;
-    if (nextIdx < this.queue.length) return nextIdx;
-    if (this.repeat === 'all') return 0;
+    for (let i = this.currentIndex + 1; i < this.queue.length; i++) {
+      if (!this.unavailableIds[this.queue[i].id]) return i;
+    }
+    if (this.repeat === 'all') {
+      for (let i = 0; i <= this.currentIndex; i++) {
+        if (!this.unavailableIds[this.queue[i].id]) return i;
+      }
+    }
     return null;
   }
 
@@ -1552,14 +1598,14 @@ class AudioEngine {
       }
 
       if (err instanceof ApiError && err.status === 429) {
-        this.setToast('YouTube rate limit hit (429). Retrying shortly.');
+        this.setToast('YouTube is busy right now. Try again in a moment.');
         this.status = 'errored';
         this.emit();
         return;
       }
 
-      if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
-        this.markUnavailableAndSkip(track, err.message);
+      if (isPermanentStreamError(err)) {
+        this.markUnavailableAndSkip(track, err instanceof Error ? err.message : 'Stream unavailable');
         return;
       }
 
@@ -1625,6 +1671,7 @@ class AudioEngine {
       await el.play();
       if (gen !== this.loadGeneration) return;
       this.status = 'playing';
+      this.clearRecoveryNotice();
       if (this.lastRecoveryAt < 0) {
         this.recoveryAttempts = 0;
       }
@@ -1635,9 +1682,24 @@ class AudioEngine {
       }
       this.startRafLoop();
       this.emit();
-    } catch {
+    } catch (err) {
       if (gen !== this.loadGeneration) return;
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        this.status = 'paused';
+        this.setToast('Tap Play to start audio');
+        this.emit();
+        return;
+      }
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       await this.recoverActiveTrack();
+    }
+  }
+
+  private clearRecoveryNotice(): void {
+    if (this.errorToast && this.errorToast.startsWith('Reconnecting stream')) {
+      this.setToast(null);
     }
   }
 
@@ -1654,12 +1716,16 @@ class AudioEngine {
     this.recoveryAttempts += 1;
     if (this.recoveryAttempts > MAX_RECOVERY_ATTEMPTS) {
       this.recovering = false;
-      this.markUnavailableAndSkip(track, `Track unavailable after ${MAX_RECOVERY_ATTEMPTS} attempts`);
+      this.markUnavailableAndSkip(track, `Stream unavailable after ${MAX_RECOVERY_ATTEMPTS} attempts`);
       return;
     }
 
     this.status = 'resolving';
-    this.setToast(`Recovering stream (${this.recoveryAttempts}/${MAX_RECOVERY_ATTEMPTS})...`);
+    // Fast transparent recovery should not flash an alarming toast; only show a
+    // calm notice once we're on a retry.
+    if (this.recoveryAttempts >= 2) {
+      this.setToast('Reconnecting stream…');
+    }
     this.emit();
 
     try {
@@ -1676,7 +1742,7 @@ class AudioEngine {
           }, 15_000);
         });
       } else {
-        await delay(400 * this.recoveryAttempts);
+        await delay(300 * this.recoveryAttempts);
       }
 
       if (gen !== this.loadGeneration) {
@@ -1684,8 +1750,11 @@ class AudioEngine {
         return;
       }
 
+      // Attempt 1: fresh token via any healthy client (fast refresh for expired URLs).
+      // Attempt 2: rotate away from the client that just failed.
+      // Attempt 3: retry the full pool fresh before giving up for this track.
       const excludeClients =
-        this.recoveryAttempts >= 2 && this.activeClient ? [this.activeClient] : undefined;
+        this.recoveryAttempts === 2 && this.activeClient ? [this.activeClient] : undefined;
       const resolved = await this.resolvePlayableSource(track.id, {
         fresh: true,
         preferMuxed: true,
@@ -1712,9 +1781,9 @@ class AudioEngine {
       if (gen !== this.loadGeneration) return;
 
       const msg = err instanceof Error ? err.message : String(err);
-      this.setToast(`Recovering (${this.recoveryAttempts}/${MAX_RECOVERY_ATTEMPTS}): ${msg.slice(0, 60)}`);
-      if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
-        this.markUnavailableAndSkip(track, err.message);
+      console.warn(`[Rishify] Stream recovery attempt ${this.recoveryAttempts} failed: ${msg}`);
+      if (isPermanentStreamError(err)) {
+        this.markUnavailableAndSkip(track, msg);
         return;
       }
       await this.recoverActiveTrack();
@@ -1722,12 +1791,13 @@ class AudioEngine {
   }
 
   private markUnavailableAndSkip(track: TrackDTO, reason: string): void {
-    console.warn(`[Rishify] Track unavailable (${track.id}): ${reason}`);
+    console.warn(`[Rishify] Skipping track (${track.id}): ${reason}`);
+    // Session-only flag: a transient YouTube/client failure must never poison
+    // stored tracks for future sessions.
     this.unavailableIds = { ...this.unavailableIds, [track.id]: true };
     this.queue = this.queue.map((t) => (t.id === track.id ? { ...t, unavailable: true } : t));
-    void markTrackUnavailable(track.id, true, track);
     this.failedChainCount += 1;
-    this.setToast(`Skipped "${track.title}" (unavailable)`);
+    this.setToast(`Skipped "${track.title}" (stream unavailable)`);
 
     if (this.failedChainCount >= this.queue.length) {
       this.stopRafLoop();

@@ -34,7 +34,7 @@ export interface ThemeStateData {
 }
 
 const DEFAULT_THEME_STATE: ThemeStateData = {
-  theme: 'signature',
+  theme: 'amoled',
   activeCustomPreset: null,
   fontPack: 'modern',
   density: 'comfortable',
@@ -44,9 +44,9 @@ const DEFAULT_THEME_STATE: ThemeStateData = {
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       ? 'reduced'
       : 'full',
-  surfaceStyle: 'glass',
+  surfaceStyle: 'solid',
   iconStyle: 'line',
-  coverShape: 'rounded',
+  coverShape: 'square',
   visualizerStyle: 'bars',
   startupAnimation: 'full',
   haptics: true,
@@ -59,7 +59,11 @@ function loadThemeState(): ThemeStateData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_THEME_STATE;
     const parsed = JSON.parse(raw) as Partial<ThemeStateData>;
-    return { ...DEFAULT_THEME_STATE, ...parsed };
+    const theme =
+      (parsed.theme as string) === 'signature' || (parsed.theme as string) === 'daylight'
+        ? 'amoled'
+        : parsed.theme ?? 'amoled';
+    return { ...DEFAULT_THEME_STATE, ...parsed, theme };
   } catch {
     return DEFAULT_THEME_STATE;
   }
@@ -79,8 +83,10 @@ export function applyThemeToDom(state: ThemeStateData): void {
   const effectiveThemeId: BuiltInThemeId =
     state.theme === 'custom' && state.activeCustomPreset
       ? state.activeCustomPreset.baseTheme
-      : state.theme === 'custom'
-        ? 'signature'
+      : state.theme === 'custom' ||
+          (state.theme as string) === 'signature' ||
+          (state.theme as string) === 'daylight'
+        ? 'amoled'
         : state.theme;
 
   const meta = getThemeMeta(effectiveThemeId);
