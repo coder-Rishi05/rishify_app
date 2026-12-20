@@ -26,8 +26,8 @@ jobs:
 
       - name: Install Electron & youtubei.js
         run: |
-          npm install --no-save electron electron-builder
           npm install youtubei.js
+          npm install --no-save electron electron-builder
 
       - name: Configure electron-builder package metadata
         shell: pwsh
