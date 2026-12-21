@@ -10,9 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -34,9 +31,6 @@ class RishifyMediaService : Service() {
     private val artExecutor = Executors.newSingleThreadExecutor()
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
-    private var wasPlayingBeforeTransientLoss = false
 
     @Volatile
     private var lastArtworkUrl: String = ""
@@ -74,32 +68,9 @@ class RishifyMediaService : Service() {
         var actionHandler: ((action: String, positionSec: Double?) -> Unit)? = null
     }
 
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                wasPlayingBeforeTransientLoss = false
-                actionHandler?.invoke("pause", null)
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (currentIsPlaying) {
-                    wasPlayingBeforeTransientLoss = true
-                    actionHandler?.invoke("pause", null)
-                }
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (wasPlayingBeforeTransientLoss) {
-                    wasPlayingBeforeTransientLoss = false
-                    actionHandler?.invoke("play", null)
-                }
-            }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Rishify::MediaWakeLock")?.apply {
             setReferenceCounted(false)
@@ -162,6 +133,8 @@ class RishifyMediaService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
+                currentIsPlaying = false
+                updateLocks(false)
                 stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
@@ -177,7 +150,7 @@ class RishifyMediaService : Service() {
                     val artworkUrl = intent.getStringExtra(EXTRA_ARTWORK) ?: ""
 
                     updateMediaSessionState()
-                    updateLocksAndFocus(currentIsPlaying)
+                    updateLocks(currentIsPlaying)
                     postForegroundNotification(lastBitmap)
 
                     if (artworkUrl.isNotBlank() && artworkUrl != lastArtworkUrl) {
@@ -210,7 +183,7 @@ class RishifyMediaService : Service() {
     }
 
     override fun onDestroy() {
-        updateLocksAndFocus(false)
+        updateLocks(false)
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
@@ -218,36 +191,21 @@ class RishifyMediaService : Service() {
         super.onDestroy()
     }
 
-    private fun updateLocksAndFocus(playing: Boolean) {
+    private fun updateLocks(playing: Boolean) {
+        // NOTE: Do NOT call AudioManager.requestAudioFocus() here.
+        // Android WebView's <audio> element already manages AudioFocus itself;
+        // requesting focus from this Service steals focus from our own WebView
+        // and immediately pauses playback on Android 14-16.
         try {
             if (playing) {
                 if (wakeLock?.isHeld == false) wakeLock?.acquire(4 * 60 * 60 * 1000L)
                 if (wifiLock?.isHeld == false) wifiLock?.acquire()
-                val am = audioManager
-                if (am != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                            .setAudioAttributes(
-                                AudioAttributes.Builder()
-                                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                    .build()
-                            )
-                            .setOnAudioFocusChangeListener(audioFocusListener)
-                            .build()
-                            .also { focusRequest = it }
-                        am.requestAudioFocus(req)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                    }
-                }
             } else {
                 if (wakeLock?.isHeld == true) wakeLock?.release()
                 if (wifiLock?.isHeld == true) wifiLock?.release()
             }
         } catch (_: Exception) {
-            // ignore power/audio lock errors on restricted ROMs
+            // ignore power/wifi lock errors on restricted ROMs
         }
     }
 
