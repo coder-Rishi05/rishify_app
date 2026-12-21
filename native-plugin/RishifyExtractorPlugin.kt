@@ -381,9 +381,17 @@ class RishifyExtractorPlugin : Plugin() {
             for (candidate in ordered) {
                 val parsed = parseDirectFormat(candidate, VISIONOS_UA, "audio/mp4", duration, "innertube-visionos")
                     ?: continue
-                if (probeStream(parsed.url, parsed.ua, 0L, 127L)) {
-                    return parsed
+                val contentLen = candidate.optString("contentLength").toLongOrNull() ?: 0L
+                val headOk = probeStream(parsed.url, parsed.ua, 0L, 127L)
+                if (!headOk) continue
+                // Reject PoToken-gated adaptive streams that pass byte 0 but 403 past ~1 MiB
+                if (contentLen == 0L || contentLen > 1_200_000L) {
+                    val deepOffset = if (contentLen > 1_600_000L) 1_572_864L else 1_048_576L
+                    if (!probeStream(parsed.url, parsed.ua, deepOffset, deepOffset + 127L)) {
+                        continue
+                    }
                 }
+                return parsed
             }
             return null
         }
