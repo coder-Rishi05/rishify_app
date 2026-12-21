@@ -240,6 +240,33 @@ export async function fetchLyricsDirect(
     }
   }
 
+  // 3. Fallback to api.lyrics.ovh when LRCLIB has no entry
+  if (cleanTitle && cleanArtist) {
+    try {
+      const ovhRes = await fetch(
+        `https://api.lyrics.ovh/v1/${encodeURIComponent(cleanArtist)}/${encodeURIComponent(cleanTitle)}`,
+        { signal },
+      );
+      if (ovhRes.ok) {
+        const ovhData = (await ovhRes.json()) as { lyrics?: string };
+        const text = ovhData.lyrics?.trim();
+        if (text) {
+          return {
+            found: true,
+            trackName: cleanTitle,
+            artistName: cleanArtist,
+            syncedLyrics: null,
+            plainLyrics: text,
+            synced: [],
+            source: 'lrclib',
+          };
+        }
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
+
   return { found: false, syncedLyrics: null, plainLyrics: null, synced: [], source: 'lrclib' };
 }
 

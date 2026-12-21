@@ -14,11 +14,13 @@ export async function fetchLyricsCached(
   }
 
   const res = await api.lyrics(params, signal);
-  if (cache.size >= MAX_CACHE) {
-    const oldest = cache.keys().next().value;
-    if (oldest) cache.delete(oldest);
+  if (res.found) {
+    if (cache.size >= MAX_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
+    cache.set(key, res);
   }
-  cache.set(key, res);
   return res;
 }
 

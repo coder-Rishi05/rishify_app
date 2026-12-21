@@ -141,15 +141,10 @@ export function NowPlaying() {
     if (lastAutoScrolledIdxRef.current === activeIdx) return;
     lastAutoScrolledIdxRef.current = activeIdx;
 
-    const container = containerRef.current;
     const lineEl = lineRefs.current.get(activeIdx);
-    if (!container || !lineEl) return;
+    if (!lineEl) return;
 
-    const targetTop = Math.max(
-      0,
-      lineEl.offsetTop - container.clientHeight * 0.42 + lineEl.clientHeight * 0.5,
-    );
-    container.scrollTo({ top: targetTop, behavior: 'smooth' });
+    lineEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [activeIdx, nowPlayingOpen, userScrolled]);
 
   const markManualScroll = () => {
@@ -444,41 +439,55 @@ export function NowPlaying() {
             )}
           </div>
 
-          {/* Lyrics Viewport */}
-          <div className="relative min-h-[260px]">
-            {userScrolled && syncedLines.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setUserScrolled(false);
-                  lastAutoScrolledIdxRef.current = -1;
-                }}
-                className="sticky top-3 float-right mr-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs px-3 py-1.5 shadow-lg cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Sync to track</span>
-              </button>
-            )}
+          {/* Spotify-style Lyrics Card */}
+          <div className="p-4">
+            <div className="relative rounded-2xl border border-[var(--border)] bg-[var(--surface)]/75 p-4 sm:p-5 min-h-[260px]">
+              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]/70">
+                <div className="flex items-center gap-2">
+                  <Mic2 className="h-4 w-4 text-[var(--accent)]" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text)]">
+                    Lyrics
+                  </h3>
+                  {syncedLines.length > 0 && (
+                    <span className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                      Synced
+                    </span>
+                  )}
+                </div>
 
-            <div className="px-5 py-6">
+                {userScrolled && syncedLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserScrolled(false);
+                      lastAutoScrolledIdxRef.current = -1;
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-[11px] px-2.5 py-1 shadow cursor-pointer"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Sync</span>
+                  </button>
+                )}
+              </div>
+
               {loading ? (
-                <div className="h-full flex flex-col items-center justify-center gap-2.5 text-[var(--text-2)]">
+                <div className="py-14 flex flex-col items-center justify-center gap-2.5 text-[var(--text-2)]">
                   <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
-                  <p className="text-xs">Searching LRCLIB synced lyrics...</p>
+                  <p className="text-xs">Fetching lyrics...</p>
                 </div>
               ) : errorMsg ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 space-y-2 text-[var(--text-2)]">
+                <div className="py-12 flex flex-col items-center justify-center text-center p-4 space-y-2 text-[var(--text-2)]">
                   <Music className="h-8 w-8 text-[var(--text-3)]" />
-                  <p className="text-xs text-rose-300">{errorMsg}</p>
+                  <p className="text-xs text-rose-400">{errorMsg}</p>
                 </div>
               ) : lyrics?.instrumental ? (
-                <div className="h-full flex flex-col items-center justify-center text-center space-y-2 text-[var(--text-2)]">
+                <div className="py-12 flex flex-col items-center justify-center text-center space-y-2 text-[var(--text-2)]">
                   <Sparkles className="h-8 w-8 text-[var(--accent)]" />
                   <p className="text-sm font-semibold text-[var(--text)]">Instrumental Track</p>
                   <p className="text-xs text-[var(--text-3)]">Enjoy the music — no vocal lyrics reported.</p>
                 </div>
               ) : syncedLines.length > 0 ? (
-                <div className="space-y-3 pb-16" role="list" aria-label="Synced lyrics lines">
+                <div className="space-y-2 pb-6" role="list" aria-label="Synced lyrics lines">
                   {syncedLines.map((line, idx) => {
                     const isActive = idx === activeIdx;
                     const isPast = activeIdx >= 0 && idx < activeIdx;
@@ -496,11 +505,11 @@ export function NowPlaying() {
                           setUserScrolled(false);
                           seek(line.time);
                         }}
-                        className={`w-full text-left rounded-xl px-3 py-1.5 transition-all cursor-pointer flex items-baseline gap-3 ${
+                        className={`w-full text-left rounded-xl px-3 py-2 transition-all cursor-pointer flex items-baseline gap-3 ${
                           isActive
-                            ? 'bg-[var(--accent)]/12 text-[var(--accent)] text-base font-bold scale-[1.01]'
+                            ? 'bg-[var(--accent)]/15 text-[var(--accent)] text-base sm:text-lg font-bold'
                             : isPast
-                              ? 'text-[var(--text-3)] hover:text-[var(--text-2)] text-sm font-medium'
+                              ? 'text-[var(--text-3)] hover:text-[var(--text-2)] text-sm font-medium opacity-70'
                               : 'text-[var(--text-2)] hover:text-[var(--text)] text-sm font-medium'
                         }`}
                       >
@@ -511,26 +520,23 @@ export function NowPlaying() {
                       </button>
                     );
                   })}
-                  <p className="pt-4 text-[10px] text-[var(--text-3)] text-center">
-                    Synced lyrics via LRCLIB · Click any line to jump
+                  <p className="pt-3 text-[10px] text-[var(--text-3)] text-center">
+                    Synced lyrics · Tap any line to jump
                     {status === 'paused' ? ' · Paused' : ''}
                   </p>
                 </div>
               ) : lyrics?.plainLyrics ? (
-                <div className="space-y-4 pb-12">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-1 text-[10px] text-[var(--text-2)]">
-                    <span>Plain Lyrics (timestamps unavailable on LRCLIB)</span>
-                  </div>
-                  <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--text-2)]">
+                <div className="space-y-3 pb-4">
+                  <pre className="whitespace-pre-wrap font-sans text-sm sm:text-base leading-relaxed text-[var(--text)]">
                     {lyrics.plainLyrics}
                   </pre>
                 </div>
               ) : (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 space-y-2 text-[var(--text-3)]">
+                <div className="py-10 flex flex-col items-center justify-center text-center p-4 space-y-2 text-[var(--text-3)]">
                   <Mic2 className="h-8 w-8 text-[var(--text-3)]" />
                   <p className="text-sm text-[var(--text-2)] font-medium">No lyrics found</p>
                   <p className="text-xs max-w-xs">
-                    Try the search icon above to strip album suffixes or adjust the title/artist query.
+                    Tap the search icon at the top to refine the song title or artist.
                   </p>
                 </div>
               )}

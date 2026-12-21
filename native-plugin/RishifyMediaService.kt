@@ -359,7 +359,7 @@ class RishifyMediaService : Service() {
         mediaSession?.sessionToken?.let { style.setMediaSession(it) }
 
         builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist.ifBlank { "Rishify" })
             .setOngoing(currentIsPlaying)
@@ -374,14 +374,18 @@ class RishifyMediaService : Service() {
         if (art != null) builder.setLargeIcon(art)
 
         val notification = builder.build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            // Prevent ForegroundServiceStartNotAllowedException crash on Android 12-16
         }
     }
 

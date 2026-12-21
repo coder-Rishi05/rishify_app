@@ -16,6 +16,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -148,6 +150,10 @@ class RishifyExtractorPlugin : Plugin() {
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .followRedirects(true)
+                .dns { hostname ->
+                    // Prefer IPv4 so InnerTube token IP matches googlevideo.com on dual-stack carriers
+                    Dns.SYSTEM.lookup(hostname).sortedBy { it !is Inet4Address }
+                }
                 .build()
         }
 
@@ -447,13 +453,20 @@ class RishifyExtractorPlugin : Plugin() {
 
             // Muxed progressive formats (itag 18 = 360p MP4, 22 = 720p MP4) play in a
             // single <video> element and are not PoToken-gated.
-            var chosen: JSONObject? = null
+            val ordered = mutableListOf<JSONObject>()
             for (want in intArrayOf(18, 22)) {
-                chosen = all.firstOrNull { it.optInt("itag") == want }
-                if (chosen != null) break
+                all.firstOrNull { it.optInt("itag") == want }?.let { ordered.add(it) }
             }
-            if (chosen == null) chosen = all.maxByOrNull { it.optLong("bitrate", 0L) }
-            return chosen?.let { parseDirectFormat(it, ua, "video/mp4", duration, clientLabel) }
+            for (f in all.sortedByDescending { it.optLong("bitrate", 0L) }) {
+                if (!ordered.contains(f)) ordered.add(f)
+            }
+            for (candidate in ordered) {
+                val parsed = parseDirectFormat(candidate, ua, "video/mp4", duration, clientLabel) ?: continue
+                if (probeStream(parsed.url, parsed.ua, 0L, 127L)) {
+                    return parsed
+                }
+            }
+            return null
         }
 
         private fun resolveViaNewPipe(videoId: String, mode: String): DirectStream? {
@@ -485,23 +498,28 @@ class RishifyExtractorPlugin : Plugin() {
             }
 
             // Prefer AAC/M4A (itag 140 / audio/mp4) for universal Android WebView playback.
-            val bestAudio = info.audioStreams
+            val orderedAudio = info.audioStreams
                 .filter { it.content.isNotEmpty() }
                 .sortedWith(
                     compareByDescending<AudioStream> {
                         it.itag == 140 || (it.format?.mimeType?.contains("mp4", ignoreCase = true) == true)
                     }.thenByDescending { it.averageBitrate }
                 )
-                .firstOrNull() ?: return null
-            return DirectStream(
-                url = bestAudio.content,
-                mime = bestAudio.format?.mimeType ?: "audio/mp4",
-                bitrate = bestAudio.averageBitrate.toLong() * 1000L,
-                itag = bestAudio.itag,
-                ua = ua,
-                durationSec = duration,
-                client = "newpipe-visionos",
-            )
+            for (cand in orderedAudio) {
+                val mime = cand.format?.mimeType ?: "audio/mp4"
+                if (probeStream(cand.content, ua, 0L, 127L)) {
+                    return DirectStream(
+                        url = cand.content,
+                        mime = mime,
+                        bitrate = cand.averageBitrate.toLong() * 1000L,
+                        itag = cand.itag,
+                        ua = ua,
+                        durationSec = duration,
+                        client = "newpipe-visionos",
+                    )
+                }
+            }
+            return null
         }
 
         private fun registerProxyStream(url: String, mime: String, ua: String = DESKTOP_UA): String {
@@ -1041,8 +1059,9 @@ class RishifyExtractorPlugin : Plugin() {
                 context.startService(intent)
             }
             call.resolve()
-        } catch (e: Exception) {
-            call.reject(e.message ?: "Failed to update media notification", e)
+        } catch (_: Exception) {
+            // Never crash or reject if OEM/Android 12+ blocks FGS start while backgrounded
+            call.resolve()
         }
     }
 
