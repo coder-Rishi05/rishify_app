@@ -150,10 +150,12 @@ class RishifyExtractorPlugin : Plugin() {
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .followRedirects(true)
-                .dns { hostname ->
-                    // Prefer IPv4 so InnerTube token IP matches googlevideo.com on dual-stack carriers
-                    Dns.SYSTEM.lookup(hostname).sortedBy { it !is Inet4Address }
-                }
+                .dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> {
+                        // Prefer IPv4 so InnerTube token IP matches googlevideo.com on dual-stack carriers
+                        return Dns.SYSTEM.lookup(hostname).sortedBy { it !is Inet4Address }
+                    }
+                })
                 .build()
         }
 
