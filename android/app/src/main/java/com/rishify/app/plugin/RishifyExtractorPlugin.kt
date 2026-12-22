@@ -65,6 +65,7 @@ class RishifyExtractorPlugin : Plugin() {
 
     override fun load() {
         super.load()
+        appContext = context.applicationContext
         ensureInitialized()
         ensureProxyRunning()
         RishifyMediaService.actionHandler = { action, positionSec ->
@@ -99,6 +100,8 @@ class RishifyExtractorPlugin : Plugin() {
     )
 
     companion object {
+        @Volatile
+        private var appContext: android.content.Context? = null
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
         private const val VISIONOS_UA =
@@ -642,7 +645,12 @@ class RishifyExtractorPlugin : Plugin() {
                     // Local device audio file (content:// URI or file:// path)
                     if (entry.url.startsWith("content://") || entry.url.startsWith("file://")) {
                         val localUri = Uri.parse(entry.url)
-                        val pfd = context.contentResolver.openAssetFileDescriptor(localUri, "r")
+                        val resolver = appContext?.contentResolver
+                        if (resolver == null) {
+                            writeSimpleResponse(out, "500 Internal Server Error", "App context unavailable")
+                            return
+                        }
+                        val pfd = resolver.openAssetFileDescriptor(localUri, "r")
                         if (pfd == null) {
                             writeSimpleResponse(out, "404 Not Found", "Local audio file not found")
                             return
