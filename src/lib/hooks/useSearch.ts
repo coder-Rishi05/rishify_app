@@ -3,6 +3,19 @@ import type { TrackDTO, TrackKind } from '../../types/track';
 import { api, type SearchResponse } from '../api';
 import { useDebounce } from './useDebounce';
 
+const JUKEBOX_TITLE_RE =
+  /\b(jukebox|non[- ]?stop|full\s+album|full\s+movie|audio\s+jukebox|mashup\s+mix|\d+\s*(?:hr|hour)s?\s*(?:mix|playlist|songs?|music|non[- ]?stop))\b/i;
+
+function filterSingleSongs(items: TrackDTO[], type: TrackKind): TrackDTO[] {
+  if (type !== 'song') return items;
+  const singles = items.filter((item) => {
+    if (item.duration > 15 * 60) return false;
+    if (JUKEBOX_TITLE_RE.test(item.title)) return false;
+    return true;
+  });
+  return singles.length > 0 ? singles : items;
+}
+
 const RECENT_SEARCHES_KEY = 'rishify_recent_searches_v1';
 const searchMemoryCache = new Map<string, SearchResponse>();
 
@@ -90,7 +103,7 @@ export function useSearch(initialQuery = '', initialType: TrackKind = 'song') {
     const cacheKey = `${type}:${debouncedQuery.toLowerCase()}`;
     const cached = searchMemoryCache.get(cacheKey);
     if (cached) {
-      setItems(cached.items);
+      setItems(filterSingleSongs(cached.items, type));
       setCursor(cached.cursor);
       setLoading(false);
       setError(null);
@@ -108,7 +121,7 @@ export function useSearch(initialQuery = '', initialType: TrackKind = 'song') {
       .then((res) => {
         if (controller.signal.aborted) return;
         searchMemoryCache.set(cacheKey, res);
-        setItems(res.items);
+        setItems(filterSingleSongs(res.items, type));
         setCursor(res.cursor);
         setLoading(false);
         setRecentSearches(saveRecentSearch(debouncedQuery));
@@ -130,7 +143,8 @@ export function useSearch(initialQuery = '', initialType: TrackKind = 'song') {
       setItems((prev) => {
         const seen = new Set(prev.map((x) => x.id));
         const merged = [...prev];
-        for (const nextItem of res.items) {
+        const nextItems = filterSingleSongs(res.items, type);
+        for (const nextItem of nextItems) {
           if (!seen.has(nextItem.id)) {
             seen.add(nextItem.id);
             merged.push(nextItem);

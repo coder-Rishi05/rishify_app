@@ -51,7 +51,7 @@ function isPermanentStreamError(err: unknown): boolean {
 
 const PREFS_KEY = 'rishify_player_prefs_v1';
 const RECENT20_KEY = 'rishify_recent20_v1';
-const MAX_RECOVERY_ATTEMPTS = 4;
+const MAX_RECOVERY_ATTEMPTS = 6;
 const STALL_TIMEOUT_MS = 12_000;
 const GAPLESS_PRELOAD_SEC = 8;
 const RADIO_SEED_WINDOW_SEC = 18;
@@ -370,6 +370,39 @@ class AudioEngine {
           }
         }
       });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          const el = this.getActiveElement();
+          const track = this.getCurrentTrack();
+          if (
+            track &&
+            !this.recovering &&
+            (this.status === 'playing' || this.status === 'loading') &&
+            (el.error || (el.paused && !el.ended))
+          ) {
+            void this.recoverActiveTrack();
+          }
+        }
+      });
+
+      // Background watchdog keeps playback position synced & auto-recovers if rAF is frozen
+      window.setInterval(() => {
+        if (document.visibilityState !== 'hidden') return;
+        if (this.status !== 'playing' && this.status !== 'loading') return;
+        const el = this.getActiveElement();
+        const track = this.getCurrentTrack();
+        if (!track) return;
+        if (el.error && !this.recovering) {
+          void this.recoverActiveTrack();
+          return;
+        }
+        if (Number.isFinite(el.currentTime) && el.currentTime !== this.currentTime) {
+          this.currentTime = el.currentTime;
+          this.checkPreloadAndCrossfade();
+          this.emit();
+        }
+      }, 3000);
     }
   }
 

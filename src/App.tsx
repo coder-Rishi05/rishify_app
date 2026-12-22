@@ -17,6 +17,7 @@ import { useMediaSession } from './lib/hooks/useMediaSession';
 import { useShortcuts } from './lib/hooks/useShortcuts';
 import { isDesktopApp } from './lib/nativeExtractor';
 import { bindAndroidBackButton, hideNativeSplash } from './lib/nativeShell';
+import { CatalogPlaylist } from './routes/CatalogPlaylist';
 import { Home } from './routes/Home';
 import { Library } from './routes/Library';
 import { Playlist } from './routes/Playlist';
@@ -104,6 +105,7 @@ function AuthenticatedDeck() {
               <Route path="/search" element={<Search />} />
               <Route path="/library" element={<Library />} />
               <Route path="/playlist/:id" element={<Playlist />} />
+              <Route path="/catalog/:playlistId" element={<CatalogPlaylist />} />
               <Route path="/stats" element={<Stats />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/video" element={<Video />} />

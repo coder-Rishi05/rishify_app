@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, Loader2, Search as SearchIcon, Sparkles, X } from 'lucide-react';
 import { TrackCard } from '../components/track/TrackCard';
 import { VirtualizedTrackList } from '../components/track/VirtualizedTrackList';
@@ -63,6 +63,7 @@ function GridSkeleton() {
 }
 
 export function Search() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQ = searchParams.get('q') ?? '';
   const urlType = (searchParams.get('type') as TrackKind | null) ?? 'song';
@@ -186,11 +187,14 @@ export function Search() {
       return;
     }
 
-    const drillQuery =
-      item.kind === 'artist'
-        ? item.title
-        : `${item.title} ${item.artist !== 'YouTube Music' ? item.artist : ''}`.trim();
-    commitQuery(drillQuery, 'song');
+    if (item.kind === 'playlist' || item.kind === 'album') {
+      navigate(
+        `/catalog/${encodeURIComponent(item.id)}?kind=${item.kind}&title=${encodeURIComponent(item.title)}`,
+      );
+      return;
+    }
+
+    commitQuery(item.title, 'song');
   };
 
   const isRowView = type === 'song' || type === 'video';

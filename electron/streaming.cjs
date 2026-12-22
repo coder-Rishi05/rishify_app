@@ -466,31 +466,70 @@ async function handleProxyRequest(req, res) {
 
       let nextOffset = startByte + firstCount;
       while (nextOffset < totalLen && !res.destroyed && !controller.signal.aborted) {
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
         const chunkEnd = Math.min(totalLen - 1, nextOffset + MAX_RANGE_CHUNK - 1);
-        const nextRes = await fetch(entry.url, {
-          method: 'GET',
-          headers: {
-            'User-Agent': entry.userAgent,
-            Accept: '*/*',
-            Range: `bytes=${nextOffset}-${chunkEnd}`,
-          },
-          redirect: 'follow',
-          signal: controller.signal,
-        });
-        if (!nextRes.ok && nextRes.status !== 206) {
-          try {
-            await nextRes.body?.cancel();
-          } catch {
-            // ignore
+        let chunkBytes = 0;
+        let fatal = false;
+        for (let attempt = 0; attempt <= 2; attempt++) {
+          if (res.destroyed || controller.signal.aborted) {
+            fatal = true;
+            break;
           }
-          break;
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+          try {
+            const nextRes = await fetch(entry.url, {
+              method: 'GET',
+              headers: {
+                'User-Agent': entry.userAgent,
+                Accept: '*/*',
+                Range: `bytes=${nextOffset}-${chunkEnd}`,
+              },
+              redirect: 'follow',
+              signal: controller.signal,
+            });
+            if (nextRes.status === 403 || nextRes.status === 410) {
+              try {
+                await nextRes.body?.cancel();
+              } catch {
+                // ignore
+              }
+              fatal = true;
+              break;
+            }
+            if (!nextRes.ok && nextRes.status !== 206) {
+              try {
+                await nextRes.body?.cancel();
+              } catch {
+                // ignore
+              }
+              if (attempt < 2) {
+                await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+                continue;
+              }
+              fatal = true;
+              break;
+            }
+            if (!nextRes.body) {
+              fatal = true;
+              break;
+            }
+            const n = await pipeBody(nextRes.body);
+            if (n < 0) {
+              fatal = true;
+              break;
+            }
+            chunkBytes = n;
+            break;
+          } catch {
+            if (attempt === 2 || chunkBytes > 0) {
+              fatal = true;
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+          }
         }
-        if (!nextRes.body) break;
-        const n = await pipeBody(nextRes.body);
-        if (n <= 0) break;
-        nextOffset += n;
+        if (fatal || chunkBytes <= 0) break;
+        nextOffset += chunkBytes;
       }
       if (!res.destroyed) res.end();
     } catch {

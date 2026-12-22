@@ -14,6 +14,7 @@ import {
   PauseCircle,
   Plus,
   Radio,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
   toggleFavorite,
 } from '../../lib/db/queries';
 import { db } from '../../lib/db/schema';
+import { shareTrack } from '../../lib/share';
 import { useOfflineStore } from '../../store/offline';
 import { usePlayerStore } from '../../store/player';
 import type { TrackDTO } from '../../types/track';
@@ -194,6 +196,23 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                   }`}
                 />
                 <span>{isFav ? 'Remove from Favorites' : 'Save to Favorites'}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={async () => {
+                  const res = await shareTrack(track);
+                  if (res === 'cancelled') {
+                    setOpen(false);
+                    return;
+                  }
+                  flashAndClose(res === 'copied' ? 'Link copied!' : 'Shared!');
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-[var(--surface)] flex items-center gap-2.5 cursor-pointer"
+              >
+                <Share2 className="h-3.5 w-3.5 text-[var(--text-2)]" />
+                <span>Share song</span>
               </button>
 
               {isPlayable && (

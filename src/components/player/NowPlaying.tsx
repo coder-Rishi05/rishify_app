@@ -17,6 +17,7 @@ import {
   Repeat,
   Repeat1,
   Search,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -29,6 +30,7 @@ import { toggleFavorite } from '../../lib/db/queries';
 import { db } from '../../lib/db/schema';
 import { formatDuration } from '../../lib/format';
 import { fetchLyricsCached, findActiveLyricIndex } from '../../lib/lyrics';
+import { shareTrack } from '../../lib/share';
 import { usePlayerStore } from '../../store/player';
 import { useUiStore } from '../../store/ui';
 import { DownloadButton } from '../track/DownloadButton';
@@ -77,6 +79,27 @@ export function NowPlaying() {
   const [queryTitle, setQueryTitle] = useState('');
   const [queryArtist, setQueryArtist] = useState('');
   const [userScrolled, setUserScrolled] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleShare = async () => {
+    if (!currentTrack) return;
+    const result = await shareTrack(currentTrack);
+    if (result === 'cancelled') return;
+    setShareFeedback(result === 'copied' ? 'Copied!' : 'Shared!');
+    if (shareTimerRef.current !== null) {
+      window.clearTimeout(shareTimerRef.current);
+    }
+    shareTimerRef.current = window.setTimeout(() => setShareFeedback(null), 1800);
+  };
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
@@ -258,6 +281,23 @@ export function NowPlaying() {
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <DownloadButton track={currentTrack} />
+                  <button
+                    type="button"
+                    onClick={() => void handleShare()}
+                    aria-label={shareFeedback ?? 'Share song'}
+                    title={shareFeedback ?? 'Share song'}
+                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                      shareFeedback
+                        ? 'text-[var(--accent)]'
+                        : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {shareFeedback ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <Share2 className="h-4 w-4" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => void toggleFavorite(currentTrack)}

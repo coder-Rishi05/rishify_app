@@ -161,7 +161,9 @@ class RishifyExtractorPlugin : Plugin() {
         private val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .pingInterval(20, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .dns(object : Dns {
                     override fun lookup(hostname: String): List<InetAddress> {
@@ -586,7 +588,7 @@ class RishifyExtractorPlugin : Plugin() {
         private fun handleProxyClient(socket: Socket) {
             socket.use { sock ->
                 try {
-                    sock.soTimeout = 30_000
+                    sock.soTimeout = 60_000
                     val reader = BufferedReader(InputStreamReader(sock.getInputStream()))
                     val out = sock.getOutputStream()
 
@@ -828,24 +830,42 @@ class RishifyExtractorPlugin : Plugin() {
                             .header("Range", "bytes=$nextOffset-$chunkEnd")
                             .build()
                         var bytesThisChunk = 0L
-                        httpClient.newCall(nextReq).execute().use { nextUp ->
-                            if (nextUp.code != 200 && nextUp.code != 206) {
-                                streamContinuously = false
-                            } else {
-                                nextUp.body?.byteStream()?.use { stream ->
-                                    val buf = ByteArray(32 * 1024)
-                                    while (true) {
-                                        val n = stream.read(buf)
-                                        if (n <= 0) break
-                                        out.write(buf, 0, n)
-                                        nextOffset += n
-                                        bytesThisChunk += n
+                        var chunkSucceeded = false
+                        for (attempt in 0..2) {
+                            try {
+                                httpClient.newCall(nextReq).execute().use { nextUp ->
+                                    if (nextUp.code == 403 || nextUp.code == 410) {
+                                        streamContinuously = false
+                                        chunkSucceeded = false
+                                    } else if (nextUp.code != 200 && nextUp.code != 206) {
+                                        // transient HTTP error — retry
+                                    } else {
+                                        nextUp.body?.byteStream()?.use { stream ->
+                                            val buf = ByteArray(32 * 1024)
+                                            while (true) {
+                                                val n = stream.read(buf)
+                                                if (n <= 0) break
+                                                out.write(buf, 0, n)
+                                                nextOffset += n
+                                                bytesThisChunk += n
+                                            }
+                                        }
+                                        out.flush()
+                                        chunkSucceeded = bytesThisChunk > 0L
                                     }
                                 }
-                                out.flush()
+                                if (chunkSucceeded || !streamContinuously) break
+                            } catch (_: Exception) {
+                                // Only retry if no bytes from this chunk were written yet
+                                if (bytesThisChunk > 0L || attempt == 2) break
+                                try {
+                                    Thread.sleep(350L * (attempt + 1))
+                                } catch (_: InterruptedException) {
+                                    break
+                                }
                             }
                         }
-                        if (bytesThisChunk <= 0L) break
+                        if (!chunkSucceeded || bytesThisChunk <= 0L) break
                     }
                 } catch (_: Exception) {
                     // client disconnected during seek/skip — normal
