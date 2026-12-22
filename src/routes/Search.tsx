@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, Loader2, Search as SearchIcon, Sparkles, X } from 'lucide-react';
 import { TrackCard } from '../components/track/TrackCard';
@@ -89,6 +89,23 @@ export function Search() {
 
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(-1);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // Automatic infinite scroll when sentinel enters viewport
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !cursor || loading || loadingMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMore();
+        }
+      },
+      { rootMargin: '280px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [cursor, loading, loadingMore, loadMore]);
 
   // Sync external ?q=&type= changes (e.g. clicking an album from Home)
   useEffect(() => {
@@ -377,12 +394,12 @@ export function Search() {
           )}
 
           {cursor && (
-            <div className="flex justify-center pt-2">
+            <div ref={sentinelRef} className="flex justify-center pt-2">
               <button
                 type="button"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface)] disabled:opacity-60 px-5 py-2 text-xs font-semibold text-[var(--text)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] disabled:opacity-60 px-5 py-2 text-xs font-semibold text-[var(--text)] transition-colors cursor-pointer"
               >
                 {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />}
                 <span>{loadingMore ? 'Loading more...' : `Load more (${items.length} loaded)`}</span>

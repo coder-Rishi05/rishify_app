@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('rishifyDesktop', {
   radio: (opts) => ipcRenderer.invoke('rishify:radio', opts),
   playlist: (opts) => ipcRenderer.invoke('rishify:playlist', opts),
   saveToDownloads: (opts) => ipcRenderer.invoke('rishify:save-file', opts),
+  pickDownloadFolder: () => ipcRenderer.invoke('rishify:pick-download-folder'),
+  scanLocalAudio: (opts) => ipcRenderer.invoke('rishify:scan-local-audio', opts),
   spotifyImport: (opts) => ipcRenderer.invoke('rishify:spotify-import', opts),
   windowMinimize: () => ipcRenderer.invoke('rishify:window-minimize'),
   windowMaximize: () => ipcRenderer.invoke('rishify:window-maximize'),

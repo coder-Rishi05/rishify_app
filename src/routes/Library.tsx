@@ -6,12 +6,14 @@ import {
   CheckCircle2,
   Clock,
   Disc3,
+  FolderOpen,
   HardDrive,
   Heart,
   ListMusic,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCw,
   ShieldCheck,
   Shuffle,
@@ -25,6 +27,8 @@ import { VirtualizedTrackList } from '../components/track/VirtualizedTrackList';
 import { clearRecents, createPlaylist, deletePlaylist } from '../lib/db/queries';
 import { db, type PlaylistRecord } from '../lib/db/schema';
 import { formatBytes, formatDuration } from '../lib/format';
+import { getOnDeviceExtractor, isDesktopApp } from '../lib/nativeExtractor';
+import { getDownloadFolder, setDownloadFolder } from '../lib/offline';
 import { useOfflineStore } from '../store/offline';
 import { usePlayerStore } from '../store/player';
 import type { TrackDTO } from '../types/track';
@@ -90,6 +94,34 @@ export function Library() {
   const [creating, setCreating] = useState(false);
   const [importingYt, setImportingYt] = useState(false);
   const [importingSpotify, setImportingSpotify] = useState(false);
+  const [downloadFolder, setDownloadFolderState] = useState<string>(() => getDownloadFolder());
+  const [folderDraft, setFolderDraft] = useState<string>(() => getDownloadFolder());
+  const [folderSavedMsg, setFolderSavedMsg] = useState<string | null>(null);
+  const [localTracks, setLocalTracks] = useState<TrackDTO[]>([]);
+  const [scanningLocal, setScanningLocal] = useState(false);
+  const [localPermNeeded, setLocalPermNeeded] = useState(false);
+
+  const scanDeviceSongs = async () => {
+    const local = getOnDeviceExtractor();
+    if (!local?.scanLocalAudio) return;
+    setScanningLocal(true);
+    try {
+      const res = await local.scanLocalAudio({ folder: downloadFolder });
+      setLocalTracks(res.items ?? []);
+      setLocalPermNeeded(Boolean(res.permissionRequired));
+    } catch {
+      // ignore scan error
+    } finally {
+      setScanningLocal(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'downloads') {
+      void scanDeviceSongs();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, downloadFolder]);
 
   const playlists = useLiveQuery(
     () => db.playlists.orderBy('updatedAt').reverse().toArray(),
@@ -497,6 +529,139 @@ export function Library() {
       {/* Downloads & Storage Meter View */}
       {activeTab === 'downloads' && (
         <div className="space-y-6">
+          {/* Download Folder Selector Card */}
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)]">
+                  <FolderOpen className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text)]">Download Folder</h2>
+                  <p className="text-xs text-[var(--text-2)]">
+                    Songs save to device storage: <span className="font-mono text-[var(--text)]">{downloadFolder}</span>
+                    {!downloadFolder.includes('/') && !downloadFolder.includes('\\') ? ' (inside Downloads/)' : ''}
+                  </p>
+                </div>
+              </div>
+              {folderSavedMsg && (
+                <span className="text-[11px] font-medium text-[var(--accent)]">{folderSavedMsg}</span>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const saved = setDownloadFolder(folderDraft);
+                setDownloadFolderState(saved);
+                setFolderDraft(saved);
+                setFolderSavedMsg(`Saved: ${saved}`);
+                window.setTimeout(() => setFolderSavedMsg(null), 2500);
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                value={folderDraft}
+                onChange={(e) => setFolderDraft(e.target.value)}
+                placeholder="Songs"
+                aria-label="Download folder name or path"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-base)] px-3 py-2 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+              />
+              {isDesktopApp() && window.rishifyDesktop?.pickDownloadFolder && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await window.rishifyDesktop?.pickDownloadFolder?.();
+                    if (res?.folder) {
+                      const saved = setDownloadFolder(res.folder);
+                      setDownloadFolderState(saved);
+                      setFolderDraft(saved);
+                      setFolderSavedMsg('Folder updated');
+                      window.setTimeout(() => setFolderSavedMsg(null), 2500);
+                    }
+                  }}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--bg-elev)] hover:bg-[var(--surface-hover)] px-3 py-2 text-xs font-medium text-[var(--text)] cursor-pointer"
+                >
+                  Browse
+                </button>
+              )}
+              <button
+                type="submit"
+                className="rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                Save Folder
+              </button>
+            </form>
+          </section>
+
+          {/* Local Device Songs Card */}
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--text)]">
+                  On Your Device ({localTracks.length})
+                </h2>
+                <p className="text-xs text-[var(--text-2)]">
+                  Existing audio files from your phone&apos;s storage &amp; {downloadFolder} folder.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {localTracks.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void playQueue(localTracks, 0)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      <span>Play All</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void playShuffled(localTracks)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] text-[var(--text)] px-3 py-1.5 text-xs cursor-pointer"
+                    >
+                      <Shuffle className="h-3 w-3" />
+                      <span>Shuffle</span>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void scanDeviceSongs()}
+                  disabled={scanningLocal}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elev)] hover:bg-[var(--surface-hover)] text-[var(--text)] px-3 py-1.5 text-xs cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${scanningLocal ? 'animate-spin' : ''}`} />
+                  <span>{scanningLocal ? 'Scanning...' : 'Scan Files'}</span>
+                </button>
+              </div>
+            </div>
+
+            {localPermNeeded ? (
+              <p className="text-xs text-amber-500">
+                Allow audio/storage permission when prompted, then tap &ldquo;Scan Files&rdquo;.
+              </p>
+            ) : localTracks.length > 0 ? (
+              <VirtualizedTrackList
+                items={localTracks}
+                activeTrackId={currentTrack?.id}
+                isPlaying={isPlaying}
+                unavailableIds={unavailableIds}
+                onPlay={(_track, idx) => void playQueue(localTracks, idx)}
+                onPlayNext={playNextInQueue}
+                onEnqueue={enqueue}
+              />
+            ) : (
+              <p className="text-xs text-[var(--text-3)]">
+                {getOnDeviceExtractor()?.scanLocalAudio
+                  ? 'No local songs found yet. Download a song or tap Scan Files.'
+                  : 'Local folder scanning is available on the Android and Desktop apps.'}
+              </p>
+            )}
+          </section>
+
           {/* Storage Meter Card */}
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

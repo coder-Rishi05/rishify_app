@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { createStreamService } = require('./streaming.cjs');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -96,28 +97,47 @@ function normalizeItem(raw, fallbackKind = 'song') {
   };
 }
 
+const searchSessions = new Map();
+
 // IPC handlers — run locally on the user's laptop IP (no server, no Cloudflare limit, no login)
 ipcMain.handle('rishify:search', async (_ev, opts = {}) => {
   const q = String(opts.q || '').trim();
   if (!q) return { items: [] };
-  const limit = Number(opts.limit) || 25;
-  const yt = await getInnertube();
-  const res = await yt.music.search(q, { type: opts.type || 'song' });
+  const type = String(opts.type || 'song').toLowerCase();
+  const limit = Math.min(100, Math.max(1, Number(opts.limit) || 30));
+  const cursor = opts.cursor ? String(opts.cursor) : '';
+
+  let page;
+  if (cursor && searchSessions.has(cursor)) {
+    const prev = searchSessions.get(cursor);
+    searchSessions.delete(cursor);
+    page = await prev.getContinuation();
+  } else {
+    if (searchSessions.size > 40) searchSessions.clear();
+    const yt = await getInnertube();
+    page = await yt.music.search(q, { type });
+  }
+
   const rawList =
-    res.songs?.contents ||
-    res.videos?.contents ||
-    res.albums?.contents ||
-    res.artists?.contents ||
-    res.playlists?.contents ||
-    res.contents ||
+    (type === 'song' && page.songs?.contents) ||
+    (type === 'video' && page.videos?.contents) ||
+    (type === 'album' && page.albums?.contents) ||
+    (type === 'artist' && page.artists?.contents) ||
+    (type === 'playlist' && page.playlists?.contents) ||
+    page.contents ||
     [];
   const items = [];
   for (const entry of rawList) {
     if (items.length >= limit) break;
-    const norm = normalizeItem(entry, opts.type || 'song');
+    const norm = normalizeItem(entry, type);
     if (norm) items.push(norm);
   }
-  return { items };
+  let nextCursor;
+  if (page && page.has_continuation && typeof page.getContinuation === 'function') {
+    nextCursor = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    searchSessions.set(nextCursor, page);
+  }
+  return nextCursor ? { items, cursor: nextCursor } : { items };
 });
 
 ipcMain.handle('rishify:suggest', async (_ev, opts = {}) => {
@@ -140,6 +160,18 @@ ipcMain.handle('rishify:resolve', async (_ev, opts = {}) => {
   const videoId = String(opts.videoId || '').trim();
   const mode = opts.mode === 'video' ? 'video' : 'audio';
   if (!videoId) throw new Error('Missing videoId');
+  if (videoId.startsWith('local:')) {
+    const filePath = videoId.slice('local:'.length);
+    return {
+      streamUrl: pathToFileURL(filePath).toString(),
+      mime: 'audio/mpeg',
+      bitrate: 0,
+      itag: 0,
+      duration: 0,
+      expiresAt: Date.now() + 86_400_000,
+      client: 'local',
+    };
+  }
   return streamService.resolveForRenderer({
     videoId,
     mode,
@@ -220,16 +252,92 @@ ipcMain.handle('rishify:playlist', async (_ev, opts = {}) => {
   };
 });
 
+function resolveDownloadDir(rawFolder) {
+  const trimmed = String(rawFolder || 'Songs').trim();
+  if (path.isAbsolute(trimmed)) return trimmed;
+  const safeFolder = trimmed.replace(/[\\:*?"<>|]/g, '_').replace(/^\/+|\/+$/g, '') || 'Songs';
+  return path.join(app.getPath('downloads'), safeFolder);
+}
+
 ipcMain.handle('rishify:save-file', async (_ev, opts = {}) => {
   const rawName = String(opts.fileName || 'rishify-track.m4a').trim();
   const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_') || 'rishify-track.m4a';
   const base64 = String(opts.base64 || '');
   if (!base64) throw new Error('Missing audio data');
-  const dir = path.join(app.getPath('downloads'), 'Rishify');
+  const dir = resolveDownloadDir(opts.folder);
   await fs.promises.mkdir(dir, { recursive: true });
   const filePath = path.join(dir, safeName);
   await fs.promises.writeFile(filePath, Buffer.from(base64, 'base64'));
   return { path: filePath };
+});
+
+ipcMain.handle('rishify:pick-download-folder', async () => {
+  const res = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: 'Choose Download Folder for Songs',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (res.canceled || !res.filePaths[0]) return { folder: null };
+  return { folder: res.filePaths[0] };
+});
+
+const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.ogg', '.flac', '.webm', '.aac']);
+
+async function walkAudioFiles(dir, out, maxFiles = 500) {
+  if (out.length >= maxFiles) return;
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (out.length >= maxFiles) break;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await walkAudioFiles(full, out, maxFiles);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!AUDIO_EXTS.has(ext)) continue;
+      try {
+        const stat = await fs.promises.stat(full);
+        if (stat.size <= 0) continue;
+        const base = path.basename(entry.name, ext);
+        const parts = base.split(' - ');
+        const artist = parts.length >= 2 ? parts[0].trim() : 'Local File';
+        const title = parts.length >= 2 ? parts.slice(1).join(' - ').trim() : base;
+        out.push({
+          id: `local:${full}`,
+          title: title || base,
+          artist: artist || 'Local File',
+          artistId: 'local',
+          album: path.basename(dir),
+          artwork: '',
+          duration: 0,
+          kind: 'song',
+          size: stat.size,
+        });
+      } catch {
+        // ignore unreadable file
+      }
+    }
+  }
+}
+
+ipcMain.handle('rishify:scan-local-audio', async (_ev, opts = {}) => {
+  const dirs = new Set([resolveDownloadDir(opts.folder), app.getPath('music')]);
+  const items = [];
+  const seen = new Set();
+  for (const d of dirs) {
+    const found = [];
+    await walkAudioFiles(d, found, 500);
+    for (const item of found) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        items.push(item);
+      }
+    }
+  }
+  return { items, permissionRequired: false };
 });
 
 ipcMain.handle('rishify:spotify-import', async (_ev, opts = {}) => {

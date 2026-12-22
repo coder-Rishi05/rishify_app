@@ -1521,6 +1521,10 @@ class AudioEngine {
       };
     }
 
+    if (videoId.startsWith('local:')) {
+      return this.resolveWithBackoff(videoId, options);
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       throw new OfflineNotCachedError();
     }

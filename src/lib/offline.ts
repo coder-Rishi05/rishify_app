@@ -5,7 +5,28 @@ import { db } from './db/schema';
 import { getOnDeviceExtractor } from './nativeExtractor';
 
 export const DEFAULT_OFFLINE_CAP_BYTES = 8 * 1024 * 1024 * 1024; // 8 GiB
+export const DEFAULT_DOWNLOAD_FOLDER = 'Songs';
 const OFFLINE_CAP_KEY = 'rishify_offline_cap_bytes_v1';
+const DOWNLOAD_FOLDER_KEY = 'rishify_download_folder_v1';
+
+export function getDownloadFolder(): string {
+  try {
+    const raw = localStorage.getItem(DOWNLOAD_FOLDER_KEY)?.trim();
+    return raw || DEFAULT_DOWNLOAD_FOLDER;
+  } catch {
+    return DEFAULT_DOWNLOAD_FOLDER;
+  }
+}
+
+export function setDownloadFolder(folder: string): string {
+  const cleaned = folder.trim() || DEFAULT_DOWNLOAD_FOLDER;
+  try {
+    localStorage.setItem(DOWNLOAD_FOLDER_KEY, cleaned);
+  } catch {
+    // ignore storage errors
+  }
+  return cleaned;
+}
 const CHUNK_SIZE = 262_144; // 256 KiB per Range request (matches Worker safe span)
 
 const activeControllers = new Map<string, AbortController>();
@@ -184,7 +205,8 @@ export async function saveBlobToLocalDownloads(track: TrackDTO, blob: Blob, mime
   const local = getOnDeviceExtractor();
   if (local?.saveToDownloads) {
     const base64 = await blobToBase64(blob);
-    const res = await local.saveToDownloads({ fileName, mime, base64 });
+    const folder = getDownloadFolder();
+    const res = await local.saveToDownloads({ fileName, mime, base64, folder });
     return res.path;
   }
 

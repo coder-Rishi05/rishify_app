@@ -36,7 +36,24 @@ export interface RishifyExtractorPlugin {
     fileName: string;
     mime: string;
     base64: string;
+    folder?: string;
   }): Promise<{ path: string }>;
+  pickDownloadFolder?(): Promise<{ folder: string | null }>;
+  scanLocalAudio?(opts?: { folder?: string }): Promise<{
+    items: Array<{
+      id: string;
+      title: string;
+      artist: string;
+      artistId: string;
+      album?: string;
+      artwork: string;
+      duration: number;
+      kind: 'song';
+      mime?: string;
+      size?: number;
+    }>;
+    permissionRequired?: boolean;
+  }>;
   spotifyImport?(opts: { url: string }): Promise<{
     id: string;
     kind: string;
@@ -72,6 +89,8 @@ declare global {
       radio: RishifyExtractorPlugin['radio'];
       playlist: RishifyExtractorPlugin['playlist'];
       saveToDownloads?: RishifyExtractorPlugin['saveToDownloads'];
+      pickDownloadFolder?: RishifyExtractorPlugin['pickDownloadFolder'];
+      scanLocalAudio?: RishifyExtractorPlugin['scanLocalAudio'];
       spotifyImport?: RishifyExtractorPlugin['spotifyImport'];
       windowMinimize?: () => Promise<void>;
       windowMaximize?: () => Promise<void>;

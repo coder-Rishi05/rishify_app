@@ -1,9 +1,11 @@
 package com.rishify.app.plugin
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -24,10 +26,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -142,7 +148,14 @@ class RishifyExtractorPlugin : Plugin() {
             val client: String = "newpipe",
         )
 
+        private data class SearchSession(
+            val extractor: SearchExtractor,
+            val nextPage: Page?,
+            val type: String,
+        )
+
         private val proxyEntries = ConcurrentHashMap<String, ProxyEntry>()
+        private val searchSessions = ConcurrentHashMap<String, SearchSession>()
         private val proxyExecutor = Executors.newCachedThreadPool()
 
         private val httpClient: OkHttpClient by lazy {
@@ -624,6 +637,65 @@ class RishifyExtractorPlugin : Plugin() {
                         return
                     }
 
+                    // Local device audio file (content:// URI or file:// path)
+                    if (entry.url.startsWith("content://") || entry.url.startsWith("file://")) {
+                        val localUri = Uri.parse(entry.url)
+                        val pfd = context.contentResolver.openAssetFileDescriptor(localUri, "r")
+                        if (pfd == null) {
+                            writeSimpleResponse(out, "404 Not Found", "Local audio file not found")
+                            return
+                        }
+                        pfd.use { afd ->
+                            val fileLen = afd.length
+                            var startByte = 0L
+                            var endByte = if (fileLen > 0) fileLen - 1 else -1L
+                            var partial = false
+                            if (!rangeHeader.isNullOrBlank()) {
+                                val match = Regex("bytes=(\\d+)-(\\d*)").find(rangeHeader)
+                                if (match != null) {
+                                    startByte = match.groupValues[1].toLongOrNull() ?: 0L
+                                    val endRaw = match.groupValues[2].toLongOrNull()
+                                    if (endRaw != null && (fileLen <= 0 || endRaw < fileLen)) {
+                                        endByte = endRaw
+                                    }
+                                    partial = true
+                                }
+                            }
+                            val statusCode = if (partial && fileLen > 0) 206 else 200
+                            val contentLen = if (fileLen > 0 && endByte >= startByte) endByte - startByte + 1 else -1L
+                            val sb = StringBuilder()
+                            sb.append("HTTP/1.1 ").append(statusCode).append(' ').append(reasonPhrase(statusCode)).append("\r\n")
+                            sb.append("Content-Type: ").append(entry.mime).append("\r\n")
+                            sb.append("Accept-Ranges: bytes\r\n")
+                            sb.append("Access-Control-Allow-Origin: *\r\n")
+                            sb.append("Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range, Content-Type\r\n")
+                            if (statusCode == 206 && fileLen > 0) {
+                                sb.append("Content-Range: bytes ").append(startByte).append('-').append(endByte).append('/').append(fileLen).append("\r\n")
+                            }
+                            if (contentLen >= 0) {
+                                sb.append("Content-Length: ").append(contentLen).append("\r\n")
+                            }
+                            sb.append("Connection: close\r\n\r\n")
+                            out.write(sb.toString().toByteArray(Charsets.US_ASCII))
+                            if (!method.equals("HEAD", ignoreCase = true)) {
+                                afd.createInputStream().use { ins ->
+                                    if (startByte > 0) ins.skip(startByte)
+                                    val buf = ByteArray(32 * 1024)
+                                    var remaining = if (contentLen >= 0) contentLen else Long.MAX_VALUE
+                                    while (remaining > 0) {
+                                        val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                                        val n = ins.read(buf, 0, toRead)
+                                        if (n <= 0) break
+                                        out.write(buf, 0, n)
+                                        if (contentLen >= 0) remaining -= n
+                                    }
+                                }
+                            }
+                            out.flush()
+                        }
+                        return
+                    }
+
                     val reqBuilder = Request.Builder()
                         .url(entry.url)
                         .header("User-Agent", entry.userAgent)
@@ -799,7 +871,7 @@ class RishifyExtractorPlugin : Plugin() {
             return best ?: if (vid.isNotEmpty()) "https://i.ytimg.com/vi/$vid/hqdefault.jpg" else ""
         }
 
-        private fun streamItemToJs(item: StreamInfoItem): JSObject? {
+        private fun streamItemToJs(item: StreamInfoItem, kind: String = "song"): JSObject? {
             val id = extractVideoId(item.url)
             if (id.isEmpty()) return null
             return JSObject().apply {
@@ -809,9 +881,71 @@ class RishifyExtractorPlugin : Plugin() {
                 put("artistId", item.uploaderUrl ?: "")
                 put("artwork", bestThumb(item))
                 put("duration", maxOf(0L, item.duration))
-                put("kind", "song")
+                put("kind", kind)
                 put("explicit", false)
             }
+        }
+
+        private fun playlistItemToJs(item: PlaylistInfoItem, kind: String): JSObject? {
+            val pid = extractPlaylistId(item.url)
+            if (pid.isEmpty()) return null
+            val thumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url ?: ""
+            return JSObject().apply {
+                put("id", pid)
+                put("title", item.name ?: "Playlist")
+                put("artist", item.uploaderName ?: "YouTube Music")
+                put("artistId", item.uploaderUrl ?: "")
+                put("artwork", thumb)
+                put("duration", 0)
+                put("kind", kind)
+                put("explicit", false)
+            }
+        }
+
+        private fun channelItemToJs(item: ChannelInfoItem): JSObject? {
+            val cid = item.url.substringAfterLast("/").ifBlank { item.name ?: "" }
+            if (cid.isEmpty()) return null
+            val thumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url ?: ""
+            return JSObject().apply {
+                put("id", cid)
+                put("title", item.name ?: "Artist")
+                put("artist", if (item.subscriberCount > 0) "Artist" else "YouTube Music")
+                put("artistId", item.url)
+                put("artwork", thumb)
+                put("duration", 0)
+                put("kind", "artist")
+                put("explicit", false)
+            }
+        }
+
+        private fun contentFiltersForType(type: String): List<String> = when (type) {
+            "song" -> listOf("music_songs")
+            "video" -> listOf("music_videos")
+            "album" -> listOf("music_albums")
+            "artist" -> listOf("music_artists")
+            "playlist" -> listOf("music_playlists")
+            else -> listOf("music_songs")
+        }
+
+        private fun mapSearchResults(rawItems: List<Any>, type: String, limit: Int): JSArray {
+            val items = JSArray()
+            var count = 0
+            for (item in rawItems) {
+                if (count >= limit) break
+                val js = when (type) {
+                    "song" -> if (item is StreamInfoItem) streamItemToJs(item, "song") else null
+                    "video" -> if (item is StreamInfoItem) streamItemToJs(item, "video") else null
+                    "album" -> if (item is PlaylistInfoItem) playlistItemToJs(item, "album") else null
+                    "artist" -> if (item is ChannelInfoItem) channelItemToJs(item) else null
+                    "playlist" -> if (item is PlaylistInfoItem) playlistItemToJs(item, "playlist") else null
+                    else -> if (item is StreamInfoItem) streamItemToJs(item, "song") else null
+                }
+                if (js != null) {
+                    items.put(js)
+                    count++
+                }
+            }
+            return items
         }
     }
 
@@ -822,28 +956,76 @@ class RishifyExtractorPlugin : Plugin() {
             call.resolve(JSObject().put("items", JSArray()))
             return
         }
-        val limit = call.getInt("limit") ?: 25
+        val type = call.getString("type")?.trim()?.lowercase() ?: "song"
+        val limit = (call.getInt("limit") ?: 30).coerceIn(1, 100)
+        val cursor = call.getString("cursor")?.trim()
 
         executor.execute {
             try {
                 ensureInitialized()
                 val yt = ServiceList.YouTube
-                val extractor = yt.getSearchExtractor(query)
-                extractor.fetchPage()
 
-                val items = JSArray()
-                var count = 0
-                for (item in extractor.initialPage.items) {
-                    if (count >= limit) break
-                    if (item is StreamInfoItem) {
-                        val js = streamItemToJs(item)
-                        if (js != null) {
-                            items.put(js)
-                            count++
+                if (!cursor.isNullOrEmpty()) {
+                    val session = searchSessions.remove(cursor)
+                    if (session == null || session.nextPage == null) {
+                        call.resolve(JSObject().put("items", JSArray()))
+                        return@execute
+                    }
+                    val page = session.extractor.getPage(session.nextPage)
+                    val items = mapSearchResults(page.items, session.type, limit)
+                    val nextCursor = if (page.hasNextPage()) {
+                        UUID.randomUUID().toString().replace("-", "").also { id ->
+                            searchSessions[id] = SearchSession(session.extractor, page.nextPage, session.type)
+                        }
+                    } else null
+                    val res = JSObject().put("items", items)
+                    if (nextCursor != null) res.put("cursor", nextCursor)
+                    call.resolve(res)
+                    return@execute
+                }
+
+                // Keep session map bounded
+                if (searchSessions.size > 40) searchSessions.clear()
+
+                val filters = contentFiltersForType(type)
+                var extractor = try {
+                    yt.getSearchExtractor(query, filters, "")
+                } catch (_: Exception) {
+                    yt.getSearchExtractor(query)
+                }
+                extractor.fetchPage()
+                var page = extractor.initialPage
+                var items = mapSearchResults(page.items, type, limit)
+
+                // Fallback to standard YouTube filters if music_* filter returns empty
+                if (items.length() == 0 && (type == "video" || type == "playlist" || type == "artist")) {
+                    val fallbackFilter = when (type) {
+                        "video" -> listOf("videos")
+                        "playlist" -> listOf("playlists")
+                        "artist" -> listOf("channels")
+                        else -> emptyList()
+                    }
+                    if (fallbackFilter.isNotEmpty()) {
+                        try {
+                            extractor = yt.getSearchExtractor(query, fallbackFilter, "")
+                            extractor.fetchPage()
+                            page = extractor.initialPage
+                            items = mapSearchResults(page.items, type, limit)
+                        } catch (_: Exception) {
+                            // keep original empty result
                         }
                     }
                 }
-                call.resolve(JSObject().put("items", items))
+
+                val nextCursor = if (page.hasNextPage()) {
+                    UUID.randomUUID().toString().replace("-", "").also { id ->
+                        searchSessions[id] = SearchSession(extractor, page.nextPage, type)
+                    }
+                } else null
+
+                val res = JSObject().put("items", items)
+                if (nextCursor != null) res.put("cursor", nextCursor)
+                call.resolve(res)
             } catch (e: Exception) {
                 call.reject(e.message ?: "On-device search failed", e)
             }
@@ -878,6 +1060,29 @@ class RishifyExtractorPlugin : Plugin() {
         val excludeClients = call.getArray("excludeClients")?.toList<String>()?.toSet() ?: emptySet()
         if (videoId.isEmpty()) {
             call.reject("Missing videoId")
+            return
+        }
+
+        if (videoId.startsWith("local:")) {
+            executor.execute {
+                try {
+                    ensureProxyRunning()
+                    val rawUri = videoId.removePrefix("local:")
+                    val mime = "audio/mpeg"
+                    val localStreamUrl = registerProxyStream(rawUri, mime, DESKTOP_UA)
+                    call.resolve(JSObject().apply {
+                        put("streamUrl", localStreamUrl)
+                        put("mime", mime)
+                        put("bitrate", 0)
+                        put("itag", 0)
+                        put("duration", 0)
+                        put("expiresAt", System.currentTimeMillis() + 86_400_000L)
+                        put("client", "local")
+                    })
+                } catch (e: Exception) {
+                    call.reject(e.message ?: "Failed to open local audio file", e)
+                }
+            }
             return
         }
 
@@ -951,6 +1156,29 @@ class RishifyExtractorPlugin : Plugin() {
 
         if (videoId.isEmpty()) {
             call.reject("Missing videoId")
+            return
+        }
+
+        if (videoId.startsWith("local:")) {
+            executor.execute {
+                try {
+                    ensureProxyRunning()
+                    val rawUri = videoId.removePrefix("local:")
+                    val mime = "audio/mpeg"
+                    val localStreamUrl = registerProxyStream(rawUri, mime, DESKTOP_UA)
+                    call.resolve(JSObject().apply {
+                        put("streamUrl", localStreamUrl)
+                        put("mime", mime)
+                        put("bitrate", 0)
+                        put("itag", 0)
+                        put("duration", 0)
+                        put("expiresAt", System.currentTimeMillis() + 86_400_000L)
+                        put("client", "local")
+                    })
+                } catch (e: Exception) {
+                    call.reject(e.message ?: "Failed to open local audio file", e)
+                }
+            }
             return
         }
 
@@ -1092,6 +1320,8 @@ class RishifyExtractorPlugin : Plugin() {
     fun saveToDownloads(call: PluginCall) {
         val rawName = call.getString("fileName")?.trim() ?: "rishify-track.m4a"
         val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "rishify-track.m4a" }
+        val rawFolder = call.getString("folder")?.trim() ?: "Songs"
+        val safeFolder = rawFolder.replace(Regex("[\\\\:*?\"<>|]"), "_").trim('/').ifBlank { "Songs" }
         val mime = call.getString("mime")?.substringBefore(";")?.trim()?.ifBlank { "audio/mp4" } ?: "audio/mp4"
         val base64 = call.getString("base64") ?: ""
         if (base64.isEmpty()) {
@@ -1106,7 +1336,7 @@ class RishifyExtractorPlugin : Plugin() {
                     val values = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
                         put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Rishify")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$safeFolder")
                     }
                     val resolver = context.contentResolver
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -1115,12 +1345,12 @@ class RishifyExtractorPlugin : Plugin() {
                         os.write(bytes)
                         os.flush()
                     } ?: throw IllegalStateException("Unable to open Downloads output stream")
-                    call.resolve(JSObject().put("path", "Downloads/Rishify/$safeName"))
+                    call.resolve(JSObject().put("path", "Downloads/$safeFolder/$safeName"))
                 } else {
                     @Suppress("DEPRECATION")
                     val dir = java.io.File(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "Rishify"
+                        safeFolder
                     )
                     if (!dir.exists()) dir.mkdirs()
                     val file = java.io.File(dir, safeName)
@@ -1129,6 +1359,86 @@ class RishifyExtractorPlugin : Plugin() {
                 }
             } catch (e: Exception) {
                 call.reject(e.message ?: "Failed to save file to Downloads", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun scanLocalAudio(call: PluginCall) {
+        val perm = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            activity?.let { act ->
+                ActivityCompat.requestPermissions(act, arrayOf(perm), 4108)
+            }
+            call.resolve(JSObject().put("items", JSArray()).put("permissionRequired", true))
+            return
+        }
+
+        executor.execute {
+            try {
+                val items = JSArray()
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.MIME_TYPE,
+                    MediaStore.Audio.Media.SIZE,
+                )
+                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+                context.contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    null,
+                    sortOrder
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                    var count = 0
+                    while (cursor.moveToNext() && count < 500) {
+                        val size = cursor.getLong(sizeCol)
+                        if (size <= 0L) continue
+                        val mediaId = cursor.getLong(idCol)
+                        val contentUri = ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            mediaId
+                        ).toString()
+                        val rawTitle = cursor.getString(titleCol) ?: "Audio"
+                        val rawArtist = cursor.getString(artistCol) ?: ""
+                        val artist = if (rawArtist == "<unknown>") "Local File" else rawArtist.ifBlank { "Local File" }
+                        val album = cursor.getString(albumCol) ?: ""
+                        val durSec = (cursor.getLong(durCol) / 1000L).coerceAtLeast(0L)
+                        items.put(JSObject().apply {
+                            put("id", "local:$contentUri")
+                            put("title", rawTitle)
+                            put("artist", artist)
+                            put("artistId", "local")
+                            put("album", if (album == "<unknown>") "" else album)
+                            put("artwork", "")
+                            put("duration", durSec)
+                            put("kind", "song")
+                            put("mime", cursor.getString(mimeCol) ?: "audio/mpeg")
+                            put("size", size)
+                        })
+                        count++
+                    }
+                }
+                call.resolve(JSObject().put("items", items).put("permissionRequired", false))
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Failed to scan local audio", e)
             }
         }
     }
