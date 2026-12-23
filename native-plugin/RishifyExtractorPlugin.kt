@@ -155,7 +155,16 @@ class RishifyExtractorPlugin : Plugin() {
             val extractor: SearchExtractor,
             val nextPage: Page?,
             val type: String,
+            val query: String,
+            val usingFallback: Boolean = false,
         )
+
+        private fun fallbackFiltersForType(type: String): List<String> = when (type) {
+            "song", "video" -> listOf("videos")
+            "album", "playlist" -> listOf("playlists")
+            "artist" -> listOf("channels")
+            else -> listOf("videos")
+        }
 
         private val proxyEntries = ConcurrentHashMap<String, ProxyEntry>()
         private val searchSessions = ConcurrentHashMap<String, SearchSession>()
@@ -985,7 +994,7 @@ class RishifyExtractorPlugin : Plugin() {
             return
         }
         val type = call.getString("type")?.trim()?.lowercase() ?: "song"
-        val limit = (call.getInt("limit") ?: 30).coerceIn(1, 100)
+        val limit = (call.getInt("limit") ?: 20).coerceIn(1, 100)
         val cursor = call.getString("cursor")?.trim()
 
         executor.execute {
@@ -995,17 +1004,67 @@ class RishifyExtractorPlugin : Plugin() {
 
                 if (!cursor.isNullOrEmpty()) {
                     val session = searchSessions.remove(cursor)
-                    if (session == null || session.nextPage == null) {
+                    if (session == null) {
                         call.resolve(JSObject().put("items", JSArray()))
                         return@execute
                     }
+
+                    // Switch seamlessly to standard YouTube search when music_* filter stops paginating
+                    if (session.nextPage == null) {
+                        if (session.usingFallback) {
+                            val fbFilters = fallbackFiltersForType(session.type)
+                            val fbQuery = if (session.type == "album") "${session.query} full album" else session.query
+                            val fbExtractor = yt.getSearchExtractor(fbQuery, fbFilters, "")
+                            fbExtractor.fetchPage()
+                            val fbPage = fbExtractor.initialPage
+                            val items = mapSearchResults(fbPage.items, session.type, limit)
+                            val nextCursor = if (fbPage.hasNextPage() && fbPage.nextPage != null) {
+                                UUID.randomUUID().toString().replace("-", "").also { id ->
+                                    searchSessions[id] = SearchSession(
+                                        fbExtractor,
+                                        fbPage.nextPage,
+                                        session.type,
+                                        session.query,
+                                        usingFallback = true,
+                                    )
+                                }
+                            } else null
+                            val res = JSObject().put("items", items)
+                            if (nextCursor != null) res.put("cursor", nextCursor)
+                            call.resolve(res)
+                            return@execute
+                        }
+                        call.resolve(JSObject().put("items", JSArray()))
+                        return@execute
+                    }
+
                     val page = session.extractor.getPage(session.nextPage)
                     val items = mapSearchResults(page.items, session.type, limit)
-                    val nextCursor = if (page.hasNextPage()) {
-                        UUID.randomUUID().toString().replace("-", "").also { id ->
-                            searchSessions[id] = SearchSession(session.extractor, page.nextPage, session.type)
+                    val nextCursor = when {
+                        page.hasNextPage() && page.nextPage != null -> {
+                            UUID.randomUUID().toString().replace("-", "").also { id ->
+                                searchSessions[id] = SearchSession(
+                                    session.extractor,
+                                    page.nextPage,
+                                    session.type,
+                                    session.query,
+                                    session.usingFallback,
+                                )
+                            }
                         }
-                    } else null
+                        !session.usingFallback -> {
+                            UUID.randomUUID().toString().replace("-", "").also { id ->
+                                searchSessions[id] = SearchSession(
+                                    session.extractor,
+                                    null,
+                                    session.type,
+                                    session.query,
+                                    usingFallback = true,
+                                )
+                            }
+                        }
+                        else -> null
+                    }
                     val res = JSObject().put("items", items)
                     if (nextCursor != null) res.put("cursor", nextCursor)
                     call.resolve(res)
@@ -1016,40 +1075,47 @@ class RishifyExtractorPlugin : Plugin() {
                 if (searchSessions.size > 40) searchSessions.clear()
 
                 val filters = contentFiltersForType(type)
+                var usingFallback = false
                 var extractor = try {
                     yt.getSearchExtractor(query, filters, "")
                 } catch (_: Exception) {
-                    yt.getSearchExtractor(query)
+                    usingFallback = true
+                    yt.getSearchExtractor(query, fallbackFiltersForType(type), "")
                 }
                 extractor.fetchPage()
                 var page = extractor.initialPage
                 var items = mapSearchResults(page.items, type, limit)
 
                 // Fallback to standard YouTube filters if music_* filter returns empty
-                if (items.length() == 0 && (type == "video" || type == "playlist" || type == "artist")) {
-                    val fallbackFilter = when (type) {
-                        "video" -> listOf("videos")
-                        "playlist" -> listOf("playlists")
-                        "artist" -> listOf("channels")
-                        else -> emptyList()
-                    }
+                if (!usingFallback && items.length() == 0) {
+                    val fallbackFilter = fallbackFiltersForType(type)
                     if (fallbackFilter.isNotEmpty()) {
                         try {
                             extractor = yt.getSearchExtractor(query, fallbackFilter, "")
                             extractor.fetchPage()
                             page = extractor.initialPage
                             items = mapSearchResults(page.items, type, limit)
+                            usingFallback = true
                         } catch (_: Exception) {
                             // keep original empty result
                         }
                     }
                 }
 
-                val nextCursor = if (page.hasNextPage()) {
-                    UUID.randomUUID().toString().replace("-", "").also { id ->
-                        searchSessions[id] = SearchSession(extractor, page.nextPage, type)
+                val nextCursor = when {
+                    page.hasNextPage() && page.nextPage != null -> {
+                        UUID.randomUUID().toString().replace("-", "").also { id ->
+                            searchSessions[id] = SearchSession(extractor, page.nextPage, type, query, usingFallback)
+                        }
                     }
-                } else null
+                    !usingFallback && items.length() > 0 -> {
+                        // music_* filter often stops at 20 items with hasNextPage() == false; queue unlimited standard YouTube continuation
+                        UUID.randomUUID().toString().replace("-", "").also { id ->
+                            searchSessions[id] = SearchSession(extractor, null, type, query, usingFallback = true)
+                        }
+                    }
+                    else -> null
+                }
 
                 val res = JSObject().put("items", items)
                 if (nextCursor != null) res.put("cursor", nextCursor)

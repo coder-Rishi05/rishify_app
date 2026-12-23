@@ -104,17 +104,32 @@ ipcMain.handle('rishify:search', async (_ev, opts = {}) => {
   const q = String(opts.q || '').trim();
   if (!q) return { items: [] };
   const type = String(opts.type || 'song').toLowerCase();
-  const limit = Math.min(100, Math.max(1, Number(opts.limit) || 30));
+  const limit = Math.min(100, Math.max(1, Number(opts.limit) || 20));
   const cursor = opts.cursor ? String(opts.cursor) : '';
+  const yt = await getInnertube();
+
+  const ytSearchType =
+    type === 'album' || type === 'playlist'
+      ? 'playlist'
+      : type === 'artist'
+        ? 'channel'
+        : 'video';
 
   let page;
+  let usingFallback = false;
   if (cursor && searchSessions.has(cursor)) {
     const prev = searchSessions.get(cursor);
     searchSessions.delete(cursor);
-    page = await prev.getContinuation();
+    usingFallback = Boolean(prev.usingFallback);
+    if (prev.page && prev.page.has_continuation && typeof prev.page.getContinuation === 'function') {
+      page = await prev.page.getContinuation();
+    } else if (usingFallback && !prev.page) {
+      page = await yt.search(type === 'album' ? `${q} full album` : q, { type: ytSearchType });
+    } else {
+      page = { contents: [] };
+    }
   } else {
     if (searchSessions.size > 40) searchSessions.clear();
-    const yt = await getInnertube();
     page = await yt.music.search(q, { type });
   }
 
@@ -124,6 +139,10 @@ ipcMain.handle('rishify:search', async (_ev, opts = {}) => {
     (type === 'album' && page.albums?.contents) ||
     (type === 'artist' && page.artists?.contents) ||
     (type === 'playlist' && page.playlists?.contents) ||
+    page.videos ||
+    page.playlists ||
+    page.channels ||
+    page.results ||
     page.contents ||
     [];
   const items = [];
@@ -135,7 +154,11 @@ ipcMain.handle('rishify:search', async (_ev, opts = {}) => {
   let nextCursor;
   if (page && page.has_continuation && typeof page.getContinuation === 'function') {
     nextCursor = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    searchSessions.set(nextCursor, page);
+    searchSessions.set(nextCursor, { page, usingFallback });
+  } else if (!usingFallback && items.length > 0) {
+    // YouTube Music search often stops at 20 items; transition to standard YouTube continuation
+    nextCursor = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    searchSessions.set(nextCursor, { page: null, usingFallback: true });
   }
   return nextCursor ? { items, cursor: nextCursor } : { items };
 });

@@ -117,7 +117,7 @@ export function useSearch(initialQuery = '', initialType: TrackKind = 'song') {
     setError(null);
 
     api
-      .search({ q: debouncedQuery, type, limit: 30 }, controller.signal)
+      .search({ q: debouncedQuery, type, limit: 20 }, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         searchMemoryCache.set(cacheKey, res);
@@ -139,7 +139,7 @@ export function useSearch(initialQuery = '', initialType: TrackKind = 'song') {
     if (!cursor || loadingMore || !debouncedQuery) return;
     setLoadingMore(true);
     try {
-      const res = await api.search({ q: debouncedQuery, type, limit: 30, cursor });
+      const res = await api.search({ q: debouncedQuery, type, limit: 20, cursor });
       setItems((prev) => {
         const seen = new Set(prev.map((x) => x.id));
         const merged = [...prev];

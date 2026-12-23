@@ -92,21 +92,47 @@ export function Search() {
   const [highlightIdx, setHighlightIdx] = useState(-1);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // Automatic infinite scroll when sentinel enters viewport
+  // Automatic YouTube-style infinite scroll on #main-scroll (IntersectionObserver + scroll fallback)
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !cursor || loading || loadingMore) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          void loadMore();
-        }
-      },
-      { rootMargin: '280px' },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [cursor, loading, loadingMore, loadMore]);
+    const scrollRoot = document.getElementById('main-scroll');
+    if (!cursor || loading || loadingMore) return;
+
+    const triggerLoad = () => {
+      if (!loadingMore) void loadMore();
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting) {
+            triggerLoad();
+          }
+        },
+        { root: scrollRoot ?? null, rootMargin: '400px 0px' },
+      );
+      observer.observe(el);
+    }
+
+    const onScroll = () => {
+      if (scrollRoot) {
+        const remaining = scrollRoot.scrollHeight - scrollRoot.scrollTop - scrollRoot.clientHeight;
+        if (remaining < 420) triggerLoad();
+      } else {
+        const remaining = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+        if (remaining < 420) triggerLoad();
+      }
+    };
+
+    const target: EventTarget = scrollRoot ?? window;
+    target.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      observer?.disconnect();
+      target.removeEventListener('scroll', onScroll);
+    };
+  }, [cursor, loading, loadingMore, loadMore, items.length]);
 
   // Sync external ?q=&type= changes (e.g. clicking an album from Home)
   useEffect(() => {
