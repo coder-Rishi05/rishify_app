@@ -28,14 +28,14 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
       tabIndex={0}
       onClick={() => onSelect(item)}
       onKeyDown={handleKeyDown}
-      className={`group relative text-left rounded-2xl border p-4 transition-all cursor-pointer min-w-[180px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+      className={`group relative text-left rounded-xl sm:rounded-2xl border p-2.5 sm:p-4 transition-all cursor-pointer min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
         isActive
           ? 'border-[var(--accent)]/60 bg-[var(--surface-hover)]'
           : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]'
       } ${item.unavailable ? 'opacity-45 grayscale' : ''}`}
     >
       <div
-        className={`relative w-full aspect-square overflow-hidden bg-[var(--surface)] mb-3 ${
+        className={`relative w-full aspect-square overflow-hidden bg-[var(--surface)] mb-2.5 sm:mb-3 ${
           isArtist ? 'rounded-full' : 'rounded-lg'
         }`}
       >
@@ -50,9 +50,9 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
 
         <span
           aria-hidden="true"
-          className="absolute right-2.5 bottom-2.5 h-10 w-10 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center shadow-xl opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all"
+          className="absolute right-2 bottom-2 h-8 w-8 sm:h-10 sm:w-10 sm:right-2.5 sm:bottom-2.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center shadow-xl opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all"
         >
-          <Play className="h-4 w-4 fill-current ml-0.5" />
+          <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current ml-0.5" />
         </span>
       </div>
 
@@ -60,7 +60,7 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <p
-              className={`text-sm font-semibold truncate ${
+              className={`text-xs sm:text-sm font-semibold truncate ${
                 isActive ? 'text-[var(--accent)]' : 'text-[var(--text)]'
               }`}
             >

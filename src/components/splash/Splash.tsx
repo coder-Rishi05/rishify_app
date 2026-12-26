@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useThemeStore } from '../../store/theme';
-import { RishifyMark } from './RishifyMark';
+import { AnimatedMascotIcon } from './AnimatedMascotIcon';
 
 const SESSION_KEY = 'rishify_splash_shown';
 
@@ -111,22 +111,11 @@ export function Splash({ ready, onDone }: SplashProps) {
           transition: 'transform 260ms var(--ease-out)',
         }}
       >
-        <div
-          className="flex items-center justify-center p-4"
-          style={{
-            borderRadius: isPixel ? '0px' : '28%',
-            backgroundColor: 'var(--surface)',
-            border: 'var(--border-width) solid var(--border)',
-            color: 'var(--accent)',
-            boxShadow: 'var(--glow)',
-          }}
-        >
-          <RishifyMark
-            size={isPixel ? 56 : 64}
-            staticMark={false}
-            pixel={isPixel}
-          />
-        </div>
+        <AnimatedMascotIcon
+          size={isPixel ? 96 : 112}
+          interactive={false}
+          playOpening={effectiveMode === 'full'}
+        />
 
         <span
           className="text-2xl font-bold tracking-tight lowercase"

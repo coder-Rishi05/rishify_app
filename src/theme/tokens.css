@@ -625,33 +625,33 @@
 }
 
 /* ==========================================================================
-   Theme: Snow (Crisp winter frost, falling snow)
+   Theme: Snow (Spotify-style dark winter night with falling white snow)
    ========================================================================== */
 :root[data-theme="snow"] {
-  color-scheme: light;
-  --bg-base: #eef4fb;
-  --bg-elev: #f8fbff;
-  --surface: #dde8f5;
-  --surface-hover: #cdddf0;
-  --surface-container-high: #ffffff;
-  --border: #c1d3e8;
-  --text: #102033;
-  --text-2: #3c5470;
-  --text-3: #647c99;
-  --accent: #0284c7;
-  --accent-hover: #0369a1;
-  --on-accent: #ffffff;
-  --accent-2: #60a5fa;
-  --danger: #dc2626;
-  --success: #059669;
-  --scrim: rgba(16, 32, 51, 0.45);
-  --shadow-1: 0 2px 10px rgba(16, 32, 51, 0.08);
-  --shadow-2: 0 12px 32px rgba(16, 32, 51, 0.16);
-  --glow: 0 0 16px rgba(96, 165, 250, 0.25);
+  color-scheme: dark;
+  --bg-base: #0d1117;
+  --bg-elev: #121720;
+  --surface: #161b22;
+  --surface-hover: #212834;
+  --surface-container-high: #1c222d;
+  --border: #2a3342;
+  --text: #f0f6fc;
+  --text-2: #a9b8cc;
+  --text-3: #7b8ca3;
+  --accent: #7dd3fc;
+  --accent-hover: #bae6fd;
+  --on-accent: #08121c;
+  --accent-2: #bae6fd;
+  --danger: #f87171;
+  --success: #34d399;
+  --scrim: rgba(7, 10, 15, 0.8);
+  --shadow-1: 0 3px 12px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 14px 40px rgba(0, 0, 0, 0.55);
+  --glow: 0 0 18px rgba(125, 211, 252, 0.25);
   --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --border-width: 1px;
   --grain-opacity: 0;
   --blur: 16px;
@@ -700,6 +700,147 @@
   100% {
     transform: translate3d(var(--sway, 18px), 0, 0);
   }
+}
+
+/* Animated pixel mascot icon */
+@keyframes mascot-glow-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes mascot-glow-pulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(1.04);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes mascot-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.75);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.07);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mascot-idle-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes mascot-tap-squash {
+  0% {
+    transform: scale(1, 1);
+  }
+  22% {
+    transform: scale(1.14, 0.86);
+  }
+  52% {
+    transform: scale(0.92, 1.1);
+  }
+  78% {
+    transform: scale(1.04, 0.96);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes mascot-eq-rise {
+  0% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes mascot-note-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-4px, -6px, 0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(6px, -36px, 0) scale(0.9);
+  }
+}
+
+.mascot-glow-bloom {
+  animation: mascot-glow-bloom 550ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.mascot-glow-pulse {
+  animation: mascot-glow-pulse 2.8s ease-in-out infinite;
+}
+
+.mascot-pop-in {
+  animation: mascot-pop-in 650ms cubic-bezier(0.34, 1.56, 0.64, 1) 120ms both;
+}
+
+.mascot-idle-float {
+  animation: mascot-idle-float 2.8s ease-in-out infinite;
+}
+
+.mascot-tap-squash {
+  animation: mascot-tap-squash 480ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.mascot-eq-rise-1 {
+  height: 55%;
+  transform-origin: bottom;
+  animation: mascot-eq-rise 300ms ease-out 720ms both;
+}
+
+.mascot-eq-rise-2 {
+  height: 95%;
+  transform-origin: bottom;
+  animation: mascot-eq-rise 320ms ease-out 860ms both;
+}
+
+.mascot-eq-rise-3 {
+  height: 70%;
+  transform-origin: bottom;
+  animation: mascot-eq-rise 300ms ease-out 1000ms both;
+}
+
+.mascot-note-1 {
+  animation: mascot-note-float 850ms ease-out forwards;
+}
+
+.mascot-note-2 {
+  animation: mascot-note-float 920ms ease-out 80ms forwards;
+}
+
+.mascot-note-3 {
+  animation: mascot-note-float 860ms ease-out 160ms forwards;
 }
 
 /* Companion animations */

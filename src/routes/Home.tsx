@@ -89,11 +89,11 @@ const shelfCache = new Map<string, TrackDTO[]>();
 
 function ShelfSkeleton({ count }: { count: number }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-5">
+    <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(175px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 sm:gap-4 lg:gap-5">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
-          <div className="w-full aspect-square rounded-xl bg-[var(--bg-elev)] mb-3.5" />
-          <div className="h-4 w-3/4 rounded bg-[var(--bg-elev)] mb-2" />
+        <div key={i} className="rounded-xl sm:rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 sm:p-4 animate-pulse">
+          <div className="w-full aspect-square rounded-lg sm:rounded-xl bg-[var(--bg-elev)] mb-2.5 sm:mb-3.5" />
+          <div className="h-3.5 sm:h-4 w-3/4 rounded bg-[var(--bg-elev)] mb-2" />
           <div className="h-3 w-1/2 rounded bg-[var(--bg-elev)]" />
         </div>
       ))}
@@ -352,7 +352,7 @@ export function Home() {
             {isLoading ? (
               <ShelfSkeleton count={cfg.limit} />
             ) : items.length > 0 ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(175px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 sm:gap-4 lg:gap-5">
                 {items.map((item) => (
                   <TrackCard
                     key={item.id}

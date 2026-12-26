@@ -19,7 +19,7 @@ import { usePlayerStore } from '../../store/player';
 import { useThemeStore } from '../../store/theme';
 import { useUiStore } from '../../store/ui';
 import { ImportYouTubePlaylistModal } from '../playlist/ImportYouTubePlaylistModal';
-import { RishifyMark } from '../splash/RishifyMark';
+import { AnimatedMascotIcon } from '../splash/AnimatedMascotIcon';
 
 const navItems = [
   { to: '/', label: 'Home', icon: Home, tour: 'nav-home' },
@@ -61,16 +61,7 @@ export function Sidebar() {
     >
       <div className="flex items-center justify-between px-1.5 pt-0.5">
         <div className="flex items-center gap-2.5">
-          <div
-            className="h-9 w-9 flex items-center justify-center text-[var(--accent)]"
-            style={{
-              borderRadius: isPixel ? '0px' : '28%',
-              backgroundColor: 'var(--surface)',
-              border: 'var(--border-width) solid var(--border)',
-            }}
-          >
-            <RishifyMark size={22} live={isPlaying} staticMark={!isPlaying} pixel={isPixel} />
-          </div>
+          <AnimatedMascotIcon size={36} interactive playOpening={false} />
           <div>
             <span className="font-bold tracking-tight text-[var(--text)] text-base lowercase block leading-none">
               rishify
