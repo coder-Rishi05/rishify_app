@@ -591,6 +591,117 @@
   }
 }
 
+/* ==========================================================================
+   Theme: Neon (Electric cyber night, cyan & magenta glow)
+   ========================================================================== */
+:root[data-theme="neon"] {
+  color-scheme: dark;
+  --bg-base: #070511;
+  --bg-elev: #0e0a20;
+  --surface: #14102b;
+  --surface-hover: #1e1840;
+  --surface-container-high: #171233;
+  --border: #2a2159;
+  --text: #eef2ff;
+  --text-2: #b9c2f2;
+  --text-3: #838ec9;
+  --accent: #00f5ff;
+  --accent-hover: #52f9ff;
+  --on-accent: #041218;
+  --accent-2: #ff2e9f;
+  --danger: #ff4d79;
+  --success: #00f5a0;
+  --scrim: rgba(7, 5, 17, 0.8);
+  --shadow-1: 0 4px 16px rgba(0, 245, 255, 0.14);
+  --shadow-2: 0 14px 44px rgba(0, 0, 0, 0.62), 0 0 28px rgba(255, 46, 159, 0.18);
+  --glow: 0 0 18px rgba(0, 245, 255, 0.35);
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --border-width: 1px;
+  --grain-opacity: 0.01;
+  --blur: 18px;
+}
+
+/* ==========================================================================
+   Theme: Snow (Crisp winter frost, falling snow)
+   ========================================================================== */
+:root[data-theme="snow"] {
+  color-scheme: light;
+  --bg-base: #eef4fb;
+  --bg-elev: #f8fbff;
+  --surface: #dde8f5;
+  --surface-hover: #cdddf0;
+  --surface-container-high: #ffffff;
+  --border: #c1d3e8;
+  --text: #102033;
+  --text-2: #3c5470;
+  --text-3: #647c99;
+  --accent: #0284c7;
+  --accent-hover: #0369a1;
+  --on-accent: #ffffff;
+  --accent-2: #60a5fa;
+  --danger: #dc2626;
+  --success: #059669;
+  --scrim: rgba(16, 32, 51, 0.45);
+  --shadow-1: 0 2px 10px rgba(16, 32, 51, 0.08);
+  --shadow-2: 0 12px 32px rgba(16, 32, 51, 0.16);
+  --glow: 0 0 16px rgba(96, 165, 250, 0.25);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --border-width: 1px;
+  --grain-opacity: 0;
+  --blur: 16px;
+}
+
+/* Falling Snowflakes (Snow theme) */
+.snowfall-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 20;
+}
+
+.snowflake-fall {
+  position: absolute;
+  top: -24px;
+  will-change: transform;
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.snowflake-sway {
+  display: block;
+  will-change: transform;
+  animation-name: snow-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translate3d(0, -24px, 0);
+  }
+  100% {
+    transform: translate3d(0, calc(100vh + 40px), 0);
+  }
+}
+
+@keyframes snow-sway {
+  0% {
+    transform: translate3d(calc(var(--sway, 18px) * -1), 0, 0);
+  }
+  100% {
+    transform: translate3d(var(--sway, 18px), 0, 0);
+  }
+}
+
 /* Companion animations */
 @keyframes companion-float {
   0%, 100% {

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { SakuraPetals } from '../components/theme/SakuraPetals';
+import { Snowfall } from '../components/theme/Snowfall';
 import { syncNativeStatusBar } from '../lib/nativeShell';
 import { applyThemeToDom, useThemeStore } from '../store/theme';
 import { getThemeMeta } from './presets';
@@ -35,6 +36,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       <div className="rishify-aurora-mesh" aria-hidden="true" />
       <div className="rishify-grain" aria-hidden="true" />
       <SakuraPetals />
+      <Snowfall />
       <div className="relative z-10 h-full">{children}</div>
     </>
   );

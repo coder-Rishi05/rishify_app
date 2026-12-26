@@ -4,6 +4,10 @@ import { companionBus } from '../../companion/bus';
 import { EN_DIALOGUES, type DialoguePage } from '../../companion/dialogues/en';
 import { HINGLISH_DIALOGUES } from '../../companion/dialogues/hinglish';
 import {
+  SNOWMAN_EN_DIALOGUES,
+  SNOWMAN_HINGLISH_DIALOGUES,
+} from '../../companion/dialogues/snowman';
+import {
   CompanionManifestSchema,
   type CompanionEmotion,
   type CompanionManifest,
@@ -11,6 +15,7 @@ import {
 import { useCompanionStore } from '../../store/companion';
 import { usePlayerStore } from '../../store/player';
 import { useThemeStore } from '../../store/theme';
+import { SnowmanSprite } from './SnowmanSprite';
 
 const SPEED_MS = { slow: 45, normal: 28, fast: 14, instant: 0 } as const;
 
@@ -151,7 +156,15 @@ export function Companion({ appReady }: { appReady: boolean }) {
   const reactionTimerRef = useRef<number | null>(null);
   const bubbleTimerRef = useRef<number | null>(null);
 
-  const pack = settings.language === 'hinglish' ? HINGLISH_DIALOGUES : EN_DIALOGUES;
+  const isSnowman = settings.character === 'snowman';
+  const companionName = isSnowman ? settings.snowmanName.trim() || 'Snowy' : manifest?.name ?? 'Rishi';
+  const pack = isSnowman
+    ? settings.language === 'hinglish'
+      ? SNOWMAN_HINGLISH_DIALOGUES
+      : SNOWMAN_EN_DIALOGUES
+    : settings.language === 'hinglish'
+      ? HINGLISH_DIALOGUES
+      : EN_DIALOGUES;
   const frozen = motion !== 'full';
 
   // Load manifest + sprite sheet
@@ -519,7 +532,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
         <div className="relative flex flex-col items-center cursor-grab active:cursor-grabbing">
           <button
             type="button"
-            aria-label="Hide Rishi companion"
+            aria-label={`Hide ${companionName} companion`}
             title="Hide companion (restore in Settings)"
             onClick={() => {
               showBubble(pack.hideLine, 'wave', 1200);
@@ -530,15 +543,38 @@ export function Companion({ appReady }: { appReady: boolean }) {
             <EyeOff className="h-3 w-3" />
           </button>
 
-          <SpriteCanvas
-            image={sheet}
-            manifest={manifest}
-            emotion={currentEmotion}
-            scale={settings.scale}
-            frozen={frozen}
-          />
+          {isSnowman ? (
+            <SnowmanSprite emotion={currentEmotion} scale={settings.scale} frozen={frozen} />
+          ) : (
+            <div className="relative">
+              <SpriteCanvas
+                image={sheet}
+                manifest={manifest}
+                emotion={currentEmotion}
+                scale={settings.scale}
+                frozen={frozen}
+              />
+              {/* Sleek pixel headphones overlay — original Rishi sprite untouched */}
+              <svg
+                width={(manifest?.frameWidth ?? 32) * settings.scale}
+                height={(manifest?.frameHeight ?? 32) * settings.scale}
+                viewBox="0 0 32 32"
+                shapeRendering="crispEdges"
+                className="absolute inset-0 pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                <rect x="10" y="3.5" width="12" height="1.5" fill="var(--accent)" />
+                <rect x="9" y="5" width="1.5" height="6" fill="var(--accent)" />
+                <rect x="21.5" y="5" width="1.5" height="6" fill="var(--accent)" />
+                <rect x="7.5" y="9" width="2.8" height="4.5" fill="#111827" />
+                <rect x="8.1" y="9.6" width="1.6" height="3.3" fill="var(--accent)" />
+                <rect x="21.7" y="9" width="2.8" height="4.5" fill="#111827" />
+                <rect x="22.3" y="9.6" width="1.6" height="3.3" fill="var(--accent)" />
+              </svg>
+            </div>
+          )}
           <span className="text-[10px] text-[var(--text-3)] mt-0.5 leading-none">
-            {manifest.name}
+            {companionName}
           </span>
         </div>
       </div>
@@ -552,7 +588,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
         >
           <div
             role="dialog"
-            aria-label="Rishi companion dialogue"
+            aria-label={`${companionName} companion dialogue`}
             className="relative w-full max-w-[640px] p-4 sm:p-5 rishify-surface-enter pointer-events-auto"
             style={{
               backgroundColor: 'var(--surface-container-high)',
@@ -571,7 +607,7 @@ export function Companion({ appReady }: { appReady: boolean }) {
                 fontFamily: 'var(--font-display)',
               }}
             >
-              Rishi
+              {companionName}
             </div>
 
             <button
@@ -587,13 +623,39 @@ export function Companion({ appReady }: { appReady: boolean }) {
                 className="shrink-0 p-1 bg-[var(--surface)] border border-[var(--border)]"
                 style={{ borderRadius: isPixel ? '0px' : 'var(--radius-md)' }}
               >
-                <SpriteCanvas
-                  image={sheet}
-                  manifest={manifest}
-                  emotion={typingDone ? activePage.emotion ?? 'idle' : 'talk'}
-                  scale={2}
-                  frozen={frozen}
-                />
+                {isSnowman ? (
+                  <SnowmanSprite
+                    emotion={typingDone ? activePage.emotion ?? 'idle' : 'talk'}
+                    scale={2}
+                    frozen={frozen}
+                  />
+                ) : (
+                  <div className="relative">
+                    <SpriteCanvas
+                      image={sheet}
+                      manifest={manifest}
+                      emotion={typingDone ? activePage.emotion ?? 'idle' : 'talk'}
+                      scale={2}
+                      frozen={frozen}
+                    />
+                    <svg
+                      width={(manifest?.frameWidth ?? 32) * 2}
+                      height={(manifest?.frameHeight ?? 32) * 2}
+                      viewBox="0 0 32 32"
+                      shapeRendering="crispEdges"
+                      className="absolute inset-0 pointer-events-none select-none"
+                      aria-hidden="true"
+                    >
+                      <rect x="10" y="3.5" width="12" height="1.5" fill="var(--accent)" />
+                      <rect x="9" y="5" width="1.5" height="6" fill="var(--accent)" />
+                      <rect x="21.5" y="5" width="1.5" height="6" fill="var(--accent)" />
+                      <rect x="7.5" y="9" width="2.8" height="4.5" fill="#111827" />
+                      <rect x="8.1" y="9.6" width="1.6" height="3.3" fill="var(--accent)" />
+                      <rect x="21.7" y="9" width="2.8" height="4.5" fill="#111827" />
+                      <rect x="22.3" y="9.6" width="1.6" height="3.3" fill="var(--accent)" />
+                    </svg>
+                  </div>
+                )}
               </div>
 
               <div className="flex-1 min-w-0 space-y-3">

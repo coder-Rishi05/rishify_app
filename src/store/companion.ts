@@ -4,11 +4,14 @@ export type Talkativeness = 'chatty' | 'normal' | 'quiet' | 'silent';
 export type CompanionLanguage = 'en' | 'hinglish';
 export type TypewriterSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export type CompanionAnchor = 'bottom-right' | 'bottom-left' | 'top-right';
+export type CompanionCharacter = 'rishi' | 'snowman';
 
 const SETTINGS_KEY = 'rishify_companion_v1';
 
 export interface CompanionSettings {
   enabled: boolean;
+  character: CompanionCharacter;
+  snowmanName: string;
   displayName: string;
   talkativeness: Talkativeness;
   language: CompanionLanguage;
@@ -26,6 +29,8 @@ export interface CompanionSettings {
 
 const DEFAULT_COMPANION: CompanionSettings = {
   enabled: true,
+  character: 'rishi',
+  snowmanName: 'Snowy',
   displayName: '',
   talkativeness: 'normal',
   language: 'en',
@@ -71,6 +76,8 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
     const current = get();
     const next: CompanionSettings = {
       enabled: current.enabled,
+      character: current.character,
+      snowmanName: current.snowmanName,
       displayName: current.displayName,
       talkativeness: current.talkativeness,
       language: current.language,

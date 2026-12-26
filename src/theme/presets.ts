@@ -4,6 +4,8 @@ export type BuiltInThemeId =
   | 'amoled'
   | 'cozy'
   | 'sakura'
+  | 'neon'
+  | 'snow'
   | 'pixel'
   | 'pixel-gb'
   | 'hacker'
@@ -100,6 +102,46 @@ export const BUILT_IN_THEMES: readonly ThemeMeta[] = [
     defaultBorderWidth: 1,
     defaultGrain: 2,
     metaThemeColor: '#160b12',
+  },
+  {
+    id: 'neon',
+    name: 'Neon',
+    mood: 'Cyber night, electric cyan & magenta',
+    isLight: false,
+    bgBase: '#070511',
+    surface: '#14102b',
+    text: '#eef2ff',
+    accent: '#00f5ff',
+    accent2: '#ff2e9f',
+    defaultFont: 'modern',
+    defaultIcons: 'line',
+    defaultSurface: 'glass',
+    defaultCover: 'rounded',
+    defaultVisualizer: 'wave',
+    defaultRadius: 16,
+    defaultBorderWidth: 1,
+    defaultGrain: 1,
+    metaThemeColor: '#070511',
+  },
+  {
+    id: 'snow',
+    name: 'Snow',
+    mood: 'Crisp winter frost, falling snow',
+    isLight: true,
+    bgBase: '#eef4fb',
+    surface: '#dde8f5',
+    text: '#102033',
+    accent: '#0284c7',
+    accent2: '#60a5fa',
+    defaultFont: 'rounded',
+    defaultIcons: 'line',
+    defaultSurface: 'glass',
+    defaultCover: 'rounded',
+    defaultVisualizer: 'circular',
+    defaultRadius: 18,
+    defaultBorderWidth: 1,
+    defaultGrain: 0,
+    metaThemeColor: '#eef4fb',
   },
   {
     id: 'pixel',
@@ -201,6 +243,8 @@ export const CustomThemePresetSchema = z.object({
     'amoled',
     'cozy',
     'sakura',
+    'neon',
+    'snow',
     'pixel',
     'pixel-gb',
     'hacker',
