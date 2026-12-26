@@ -152,18 +152,20 @@ export function PlayerBar() {
             </div>
           </button>
 
-          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={toggleShuffle}
               aria-label="Toggle shuffle"
               aria-pressed={shuffle}
               title={shuffle ? 'Shuffle on' : 'Shuffle off'}
-              className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                shuffle ? 'text-[var(--accent)] bg-[var(--accent)]/10' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+              className={`h-9 w-9 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+                shuffle
+                  ? 'text-[var(--accent)] bg-[var(--accent)]/12'
+                  : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)]'
               }`}
             >
-              <Shuffle className="h-3.5 w-3.5" />
+              <Shuffle className="h-[18px] w-[18px]" strokeWidth={2.2} />
             </button>
             <button
               type="button"
@@ -180,11 +182,11 @@ export function PlayerBar() {
               type="button"
               onClick={() => void toggleFavorite(currentTrack)}
               aria-label={isFav ? 'Remove from Favorites' : 'Save to Favorites'}
-              className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                isFav ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+              className={`h-9 w-9 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+                isFav ? 'text-[var(--accent)]' : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface)]'
               }`}
             >
-              <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+              <Heart className={`h-[18px] w-[18px] ${isFav ? 'fill-current' : ''}`} strokeWidth={2.2} />
             </button>
             <button
               type="button"
@@ -212,14 +214,14 @@ export function PlayerBar() {
               type="button"
               onClick={() => void togglePlay()}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="h-10 w-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              className="h-10 w-10 rounded-full bg-[var(--text)] text-[var(--bg-base)] flex items-center justify-center shadow-sm hover:opacity-90 active:scale-95 transition-all cursor-pointer"
             >
               {isBusy ? (
-                <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : isPlaying ? (
-                <Pause className="h-5 w-5 fill-current" />
+                <Pause className="h-[18px] w-[18px] fill-current" />
               ) : (
-                <Play className="h-5 w-5 fill-current ml-0.5" />
+                <Play className="h-[18px] w-[18px] fill-current ml-0.5" />
               )}
             </button>
             <button

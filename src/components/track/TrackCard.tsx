@@ -28,7 +28,7 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
       tabIndex={0}
       onClick={() => onSelect(item)}
       onKeyDown={handleKeyDown}
-      className={`group relative text-left rounded-xl border p-3.5 transition-colors cursor-pointer min-w-[160px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+      className={`group relative text-left rounded-2xl border p-4 transition-all cursor-pointer min-w-[180px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
         isActive
           ? 'border-[var(--accent)]/60 bg-[var(--surface-hover)]'
           : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]'
@@ -83,7 +83,7 @@ export function TrackCard({ item, isActive = false, onSelect }: TrackCardProps) 
         </div>
 
         {isPlayable && (
-          <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
+          <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity shrink-0">
             <TrackMenu track={item} />
           </div>
         )}

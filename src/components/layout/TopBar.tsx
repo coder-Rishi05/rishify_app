@@ -73,13 +73,13 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
     <header
       style={dragStyle}
       onDoubleClick={desktop ? () => void window.rishifyDesktop?.windowMaximize?.() : undefined}
-      className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 max-w-full overflow-hidden"
+      className="min-h-14 pt-[env(safe-area-inset-top)] shrink-0 border-b border-[var(--border)] bg-[var(--bg-elev)]/80 backdrop-blur-md px-3.5 sm:px-5 lg:px-6 flex items-center justify-between gap-3 max-w-full overflow-hidden"
     >
       <div className="flex items-center gap-3 min-w-0">
         {desktop && (
           <div
             style={noDragStyle}
-            className="group/traffic flex items-center gap-2 shrink-0 pr-1"
+            className="group/traffic flex items-center gap-2 shrink-0 pr-2 mr-1 border-r border-[var(--border)]/60"
             aria-label="Window controls"
           >
             <button
@@ -87,7 +87,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
               onClick={() => void window.rishifyDesktop?.windowClose?.()}
               aria-label="Close window"
               title="Close"
-              className="h-3 w-3 rounded-full bg-[#ff5f57] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+              className="h-3.5 w-3.5 rounded-full bg-[#ff5f57] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.2)] flex items-center justify-center text-[9px] font-bold leading-none text-black/75 cursor-pointer hover:brightness-95 transition-transform active:scale-90"
             >
               <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">×</span>
             </button>
@@ -96,7 +96,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
               onClick={() => void window.rishifyDesktop?.windowMinimize?.()}
               aria-label="Minimize window"
               title="Minimize"
-              className="h-3 w-3 rounded-full bg-[#febc2e] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+              className="h-3.5 w-3.5 rounded-full bg-[#febc2e] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.2)] flex items-center justify-center text-[9px] font-bold leading-none text-black/75 cursor-pointer hover:brightness-95 transition-transform active:scale-90"
             >
               <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">−</span>
             </button>
@@ -105,7 +105,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
               onClick={() => void window.rishifyDesktop?.windowMaximize?.()}
               aria-label="Maximize window"
               title="Maximize"
-              className="h-3 w-3 rounded-full bg-[#28c840] border border-black/15 flex items-center justify-center text-[9px] font-bold leading-none text-black/70 cursor-pointer hover:brightness-95"
+              className="h-3.5 w-3.5 rounded-full bg-[#28c840] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.2)] flex items-center justify-center text-[9px] font-bold leading-none text-black/75 cursor-pointer hover:brightness-95 transition-transform active:scale-90"
             >
               <span className="opacity-0 group-hover/traffic:opacity-100 transition-opacity">+</span>
             </button>

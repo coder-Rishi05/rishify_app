@@ -89,12 +89,12 @@ const shelfCache = new Map<string, TrackDTO[]>();
 
 function ShelfSkeleton({ count }: { count: number }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-5">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 animate-pulse">
-          <div className="w-full aspect-square rounded-lg bg-[var(--surface)] mb-3" />
-          <div className="h-3.5 w-3/4 rounded bg-[var(--surface)] mb-2" />
-          <div className="h-3 w-1/2 rounded bg-[var(--surface)]" />
+        <div key={i} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 animate-pulse">
+          <div className="w-full aspect-square rounded-xl bg-[var(--bg-elev)] mb-3.5" />
+          <div className="h-4 w-3/4 rounded bg-[var(--bg-elev)] mb-2" />
+          <div className="h-3 w-1/2 rounded bg-[var(--bg-elev)]" />
         </div>
       ))}
     </div>
@@ -279,7 +279,7 @@ export function Home() {
                   key={mix.id}
                   className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] p-5 flex items-center gap-4 hover:border-[var(--accent)]/40 transition-colors"
                 >
-                  <div className="grid grid-cols-2 gap-0.5 h-20 w-20 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shrink-0">
+                  <div className="grid grid-cols-2 gap-0.5 h-24 w-24 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] shrink-0 shadow-sm">
                     {mix.tracks.slice(0, 4).map((t) => (
                       <div key={t.id} className="h-full w-full overflow-hidden bg-[var(--surface)]">
                         <TrackArtwork
@@ -352,7 +352,7 @@ export function Home() {
             {isLoading ? (
               <ShelfSkeleton count={cfg.limit} />
             ) : items.length > 0 ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-5">
                 {items.map((item) => (
                   <TrackCard
                     key={item.id}

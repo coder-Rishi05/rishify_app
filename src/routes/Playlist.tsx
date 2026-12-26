@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -12,7 +12,9 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Shuffle,
+  Sparkles,
   Trash2,
   Youtube,
 } from 'lucide-react';
@@ -31,6 +33,7 @@ import { db } from '../lib/db/schema';
 import { formatDuration } from '../lib/format';
 import { useOfflineStore } from '../store/offline';
 import { usePlayerStore } from '../store/player';
+import type { TrackDTO } from '../types/track';
 
 export function Playlist() {
   const { id } = useParams();
@@ -60,6 +63,45 @@ export function Playlist() {
   const [quickTrackTitle, setQuickTrackTitle] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [recQuery, setRecQuery] = useState('');
+  const [recTracks, setRecTracks] = useState<TrackDTO[]>([]);
+  const [recLoading, setRecLoading] = useState(false);
+  const [recRefreshKey, setRecRefreshKey] = useState(0);
+
+  const loadRecommendations = useCallback(
+    async (customQuery?: string) => {
+      if (!isValidId) return;
+      setRecLoading(true);
+      try {
+        const trimmed = (customQuery ?? recQuery).trim();
+        let seedQuery = trimmed;
+        if (!seedQuery) {
+          const seedArtist = playlist?.tracks?.[0]?.artist;
+          if (seedArtist && seedArtist !== 'YouTube Stream' && seedArtist !== 'YouTube') {
+            seedQuery = `${seedArtist} hits`;
+          } else if (playlist?.name && !/^playlist$/i.test(playlist.name.trim())) {
+            seedQuery = `${playlist.name} songs`;
+          } else {
+            seedQuery = 'trending songs 2026';
+          }
+        }
+        const res = await api.search({ q: seedQuery, type: 'song', limit: 12 });
+        setRecTracks(res.items.filter((t) => t.kind === 'song' || t.kind === 'video').slice(0, 10));
+      } catch {
+        setRecTracks([]);
+      } finally {
+        setRecLoading(false);
+      }
+    },
+    [isValidId, playlist?.name, playlist?.tracks, recQuery],
+  );
+
+  useEffect(() => {
+    if (!playlist) return;
+    if (recQuery.trim()) return;
+    void loadRecommendations('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playlistId, Boolean(playlist), recRefreshKey]);
 
   if (!isValidId || playlist === undefined) {
     return (
@@ -351,6 +393,126 @@ export function Playlist() {
           })}
         </div>
       )}
+
+      {/* Spotify-style Recommended Songs & Live Search */}
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text)] flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+              <span>Recommended Songs</span>
+            </h2>
+            <p className="text-xs text-[var(--text-2)]">
+              Search any song or pick recommendations to add straight to this playlist.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (recQuery.trim()) {
+                void loadRecommendations(recQuery);
+              } else {
+                setRecRefreshKey((k) => k + 1);
+              }
+            }}
+            disabled={recLoading}
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3.5 py-1.5 text-xs font-medium text-[var(--text)] cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${recLoading ? 'animate-spin text-[var(--accent)]' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void loadRecommendations(recQuery);
+          }}
+          className="relative flex items-center gap-2"
+        >
+          <Search className="absolute left-3.5 h-4 w-4 text-[var(--text-3)] pointer-events-none" />
+          <input
+            type="search"
+            value={recQuery}
+            onChange={(e) => setRecQuery(e.target.value)}
+            placeholder="Search songs to add to this playlist..."
+            className="flex-1 min-w-0 rounded-full border border-[var(--border)] bg-[var(--bg-base)] pl-10 pr-4 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          <button
+            type="submit"
+            disabled={recLoading}
+            className="rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            Find
+          </button>
+        </form>
+
+        {recLoading && recTracks.length === 0 ? (
+          <div className="space-y-2 py-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-14 rounded-xl bg-[var(--surface)] animate-pulse" />
+            ))}
+          </div>
+        ) : recTracks.length === 0 ? (
+          <p className="text-xs text-[var(--text-3)] py-3 text-center">
+            No songs found. Try searching by song title or artist name.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--border)]/60">
+            {recTracks.map((track) => {
+              const alreadyAdded = playlist.tracks.some((t) => t.id === track.id);
+              return (
+                <div
+                  key={track.id}
+                  className="py-2.5 flex items-center gap-3 hover:bg-[var(--surface)]/50 px-2 rounded-xl transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void playQueue(recTracks, recTracks.findIndex((x) => x.id === track.id))}
+                    className="h-11 w-11 rounded-lg overflow-hidden bg-[var(--surface)] shrink-0 cursor-pointer"
+                    aria-label={`Preview ${track.title}`}
+                  >
+                    <TrackArtwork
+                      src={track.artwork}
+                      alt={track.title}
+                      iconClassName="h-5 w-5 text-[var(--text-3)]"
+                    />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-[var(--text)] truncate">{track.title}</p>
+                    <p className="text-xs text-[var(--text-2)] truncate">
+                      {track.artist}
+                      {track.duration > 0 ? ` · ${formatDuration(track.duration)}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={alreadyAdded}
+                    onClick={() => void addTrackToPlaylist(playlistId, track)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                      alreadyAdded
+                        ? 'border border-[var(--accent)]/40 bg-[var(--accent)]/12 text-[var(--accent)] cursor-default'
+                        : 'border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] hover:border-[var(--accent)] text-[var(--text)]'
+                    }`}
+                  >
+                    {alreadyAdded ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Added</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Quick Add by Video ID */}
       <form

@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LyricsResponse } from '../../lib/api';
-import { toggleFavorite } from '../../lib/db/queries';
+import { addTrackToPlaylist, createPlaylist, toggleFavorite } from '../../lib/db/queries';
 import { db } from '../../lib/db/schema';
 import { formatDuration } from '../../lib/format';
 import { fetchLyricsCached, findActiveLyricIndex } from '../../lib/lyrics';
@@ -81,6 +81,38 @@ export function NowPlaying() {
   const [userScrolled, setUserScrolled] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const shareTimerRef = useRef<number | null>(null);
+  const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
+  const [newPlName, setNewPlName] = useState('');
+  const [plFeedback, setPlFeedback] = useState<string | null>(null);
+
+  const playlists = useLiveQuery(
+    () => db.playlists.orderBy('updatedAt').reverse().toArray(),
+    [],
+  );
+
+  const handleQuickAddToPlaylist = async (plId: number, plName: string) => {
+    if (!currentTrack) return;
+    const { added } = await addTrackToPlaylist(plId, currentTrack);
+    setPlFeedback(added ? `Added to ${plName}` : `Already in ${plName}`);
+    window.setTimeout(() => {
+      setPlFeedback(null);
+      setPlaylistPickerOpen(false);
+    }, 900);
+  };
+
+  const handleCreatePlaylistAndAdd = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!currentTrack || !newPlName.trim()) return;
+    const name = newPlName.trim();
+    const id = await createPlaylist(name);
+    await addTrackToPlaylist(id, currentTrack);
+    setNewPlName('');
+    setPlFeedback(`Added to ${name}`);
+    window.setTimeout(() => {
+      setPlFeedback(null);
+      setPlaylistPickerOpen(false);
+    }, 900);
+  };
 
   useEffect(() => {
     return () => {
@@ -280,6 +312,19 @@ export function NowPlaying() {
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPlaylistPickerOpen((v) => !v)}
+                    aria-label="Add to playlist"
+                    title="Add to playlist"
+                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                      playlistPickerOpen
+                        ? 'text-[var(--accent)] bg-[var(--accent)]/12'
+                        : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <ListMusic className="h-4 w-4" />
+                  </button>
                   <DownloadButton track={currentTrack} />
                   <button
                     type="button"
@@ -313,6 +358,59 @@ export function NowPlaying() {
             </div>
 
             {/* Seek bar */}
+            {playlistPickerOpen && (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elev)] p-3 space-y-2 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--text)]">Add to playlist</span>
+                  <button
+                    type="button"
+                    onClick={() => setPlaylistPickerOpen(false)}
+                    className="text-[var(--text-3)] hover:text-[var(--text)] cursor-pointer"
+                    aria-label="Close playlist picker"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {plFeedback ? (
+                  <p className="text-xs text-[var(--accent)] font-medium py-1">{plFeedback}</p>
+                ) : (
+                  <>
+                    <div className="max-h-36 overflow-y-auto space-y-1">
+                      {playlists?.map((pl) => {
+                        const hasIt = pl.tracks.some((t) => t.id === currentTrack.id);
+                        return (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            onClick={() => pl.id !== undefined && void handleQuickAddToPlaylist(pl.id, pl.name)}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-[var(--surface-hover)] flex items-center justify-between text-[var(--text)] cursor-pointer"
+                          >
+                            <span className="truncate">{pl.name}</span>
+                            {hasIt && <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <form onSubmit={(e) => void handleCreatePlaylistAndAdd(e)} className="flex items-center gap-1.5 pt-1 border-t border-[var(--border)]">
+                      <input
+                        type="text"
+                        value={newPlName}
+                        onChange={(e) => setNewPlName(e.target.value)}
+                        placeholder="New playlist name..."
+                        className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg-base)] px-2.5 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[var(--accent)] text-[var(--on-accent)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      >
+                        Create
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+            )}
+
             <SeekBar
               currentTime={currentTime}
               duration={duration}

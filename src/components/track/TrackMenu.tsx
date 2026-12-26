@@ -116,7 +116,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl py-1.5 text-xs text-[var(--text)]"
+          className="absolute right-0 top-full mt-1.5 z-50 w-60 rounded-xl border border-[var(--border)] bg-[var(--bg-elev)] shadow-2xl py-1.5 text-xs text-[var(--text)]"
         >
           {feedback ? (
             <div className="px-3 py-2.5 flex items-center gap-2 text-[var(--accent)] font-medium">
@@ -134,7 +134,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                       playNextInQueue(track);
                       flashAndClose('Playing next');
                     }}
-                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface-hover)] flex items-center gap-2.5 cursor-pointer"
                   >
                     <ListStart className="h-3.5 w-3.5 text-[var(--text-2)]" />
                     <span>Play next</span>
@@ -147,7 +147,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                       enqueue(track);
                       flashAndClose('Added to queue');
                     }}
-                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface-hover)] flex items-center gap-2.5 cursor-pointer"
                   >
                     <ListPlus className="h-3.5 w-3.5 text-[var(--text-2)]" />
                     <span>Add to queue</span>
@@ -160,7 +160,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                       void playRadio(track);
                       flashAndClose('Starting Radio');
                     }}
-                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface-hover)] flex items-center gap-2.5 cursor-pointer"
                   >
                     <Radio className="h-3.5 w-3.5 text-[var(--accent)]" />
                     <span>Start Radio</span>
@@ -173,7 +173,7 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                       setOpen(false);
                       navigate(`/video/${encodeURIComponent(track.id)}`);
                     }}
-                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface)] flex items-center gap-2.5 cursor-pointer"
+                    className="w-full px-3 py-2 text-left hover:bg-[var(--surface-hover)] flex items-center gap-2.5 cursor-pointer"
                   >
                     <Film className="h-3.5 w-3.5 text-[var(--text-2)]" />
                     <span>Watch video</span>
@@ -276,21 +276,34 @@ export function TrackMenu({ track, onRemoveFromPlaylist }: TrackMenuProps) {
                   </button>
 
                   {showPlaylists && (
-                    <div className="px-2 pb-1.5 space-y-1 max-h-48 overflow-y-auto">
-                      {playlists?.map((pl) => (
-                        <button
-                          key={pl.id}
-                          type="button"
-                          onClick={async () => {
-                            if (pl.id === undefined) return;
-                            const { added } = await addTrackToPlaylist(pl.id, track);
-                            flashAndClose(added ? `Added to ${pl.name}` : `Already in ${pl.name}`);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-lg text-left hover:bg-[var(--surface)] truncate text-[var(--text-2)] cursor-pointer"
-                        >
-                          {pl.name}
-                        </button>
-                      ))}
+                    <div className="px-2 pb-1.5 space-y-1 max-h-52 overflow-y-auto">
+                      {(!playlists || playlists.length === 0) && (
+                        <p className="px-2 py-1 text-[11px] text-[var(--text-3)]">
+                          Create your first playlist below
+                        </p>
+                      )}
+                      {playlists?.map((pl) => {
+                        const alreadyIn = pl.tracks.some((t) => t.id === track.id);
+                        return (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            onClick={async () => {
+                              if (pl.id === undefined) return;
+                              const { added } = await addTrackToPlaylist(pl.id, track);
+                              flashAndClose(added ? `Added to ${pl.name}` : `Already in ${pl.name}`);
+                            }}
+                            className="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[var(--surface-hover)] flex items-center justify-between gap-2 text-[var(--text)] cursor-pointer"
+                          >
+                            <span className="truncate">{pl.name}</span>
+                            {alreadyIn ? (
+                              <Check className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                            ) : (
+                              <Plus className="h-3 w-3 text-[var(--text-3)] shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
 
                       <form onSubmit={handleCreateAndAdd} className="flex items-center gap-1 pt-1">
                         <input

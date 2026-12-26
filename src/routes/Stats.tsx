@@ -321,34 +321,36 @@ export function Stats() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--text-3)]">Time Listened</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--text)] tabular-nums">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 shadow-xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Time Listened</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-[var(--text)] tabular-nums tracking-tight">
             {formatListeningDuration(analytics.totalSeconds)}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--text-3)]">Total Plays</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--text)] tabular-nums">{analytics.totalPlays}</p>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 shadow-xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Total Plays</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-[var(--text)] tabular-nums tracking-tight">
+            {analytics.totalPlays}
+          </p>
         </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--text-3)]">Scrobbles (50%/4m)</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--accent)] tabular-nums">
+        <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent)]/8 p-4 shadow-xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">Scrobbles</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-[var(--accent)] tabular-nums tracking-tight">
             {analytics.scrobbleCount}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--text-3)]">Unique Artists</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--text)] tabular-nums">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 shadow-xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Unique Artists</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-[var(--text)] tabular-nums tracking-tight">
             {analytics.uniqueArtists}
           </p>
         </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 col-span-2 lg:col-span-1">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--text-3)]">Favorites</p>
-          <p className="mt-1 text-2xl font-bold text-[var(--text)] tabular-nums flex items-center gap-2">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 col-span-2 lg:col-span-1 shadow-xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-3)]">Favorites</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-[var(--text)] tabular-nums tracking-tight flex items-center gap-2">
             <span>{favCount}</span>
-            <Heart className="h-4 w-4 text-[var(--accent)] fill-current" />
+            <Heart className="h-5 w-5 text-[var(--accent)] fill-current" />
           </p>
         </div>
       </div>
@@ -392,20 +394,20 @@ export function Stats() {
         </div>
 
         {analytics.topTracks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border)] bg-black/25 p-6 text-center text-xs text-[var(--text-2)]">
+          <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-elev)] p-6 text-center text-xs text-[var(--text-2)]">
             Play tracks across the year to unlock your {selectedYear} Wrapped summary!
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* #1 Artist & Track Highlight */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {analytics.topArtists[0] && (
-                <div className="rounded-xl border border-[var(--border)] bg-black/35 p-4 space-y-2.5">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 space-y-3 shadow-xs">
+                  <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--accent)]">
                     #1 Top Artist
                   </span>
                   <div className="flex items-center gap-3">
-                    <div className="h-14 w-14 rounded-lg overflow-hidden bg-[var(--surface)] shrink-0">
+                    <div className="h-16 w-16 rounded-xl overflow-hidden bg-[var(--surface)] shrink-0 shadow-sm">
                       <TrackArtwork
                         src={analytics.topArtists[0].artwork}
                         alt={analytics.topArtists[0].artist}
@@ -416,7 +418,7 @@ export function Stats() {
                       <p className="text-sm font-bold text-[var(--text)] truncate">
                         {analytics.topArtists[0].artist}
                       </p>
-                      <p className="text-xs text-[var(--text-2)]">
+                      <p className="text-xs text-[var(--text-2)] mt-0.5">
                         {analytics.topArtists[0].plays} plays ·{' '}
                         {formatListeningDuration(analytics.topArtists[0].listenedSec)}
                       </p>
@@ -426,12 +428,12 @@ export function Stats() {
               )}
 
               {analytics.topTracks[0] && (
-                <div className="rounded-xl border border-[var(--border)] bg-black/35 p-4 space-y-2.5">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 space-y-3 shadow-xs">
+                  <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--accent)]">
                     #1 Most Replayed
                   </span>
                   <div className="flex items-center gap-3">
-                    <div className="h-14 w-14 rounded-lg overflow-hidden bg-[var(--surface)] shrink-0">
+                    <div className="h-16 w-16 rounded-xl overflow-hidden bg-[var(--surface)] shrink-0 shadow-sm">
                       <TrackArtwork
                         src={analytics.topTracks[0].track.artwork}
                         alt={analytics.topTracks[0].track.title}
@@ -442,7 +444,7 @@ export function Stats() {
                       <p className="text-sm font-bold text-[var(--text)] truncate">
                         {analytics.topTracks[0].track.title}
                       </p>
-                      <p className="text-xs text-[var(--text-2)] truncate">
+                      <p className="text-xs text-[var(--text-2)] truncate mt-0.5">
                         {analytics.topTracks[0].track.artist} · {analytics.topTracks[0].plays} plays
                       </p>
                     </div>
@@ -452,31 +454,44 @@ export function Stats() {
             </div>
 
             {/* Top 5 Tracks Leaderboard */}
-            <div className="rounded-xl border border-[var(--border)] bg-black/35 p-4 space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-2)] mb-2">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elev)] p-4 space-y-2.5 shadow-xs">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-2)]">
                 Your Top 5 Songs ({selectedYear})
               </p>
-              {analytics.topTracks.slice(0, 5).map((entry, idx) => (
-                <div
-                  key={entry.track.id}
-                  className="flex items-center justify-between gap-2 text-xs py-1 border-b border-[var(--border)] last:border-b-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => void playTrack(entry.track)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left hover:text-[var(--accent)] cursor-pointer"
-                  >
-                    <span className="font-mono text-[var(--text-3)] w-4 shrink-0">{idx + 1}</span>
-                    <span className="truncate font-medium text-[var(--text)]">{entry.track.title}</span>
-                    <span className="truncate text-[var(--text-3)] hidden sm:inline">
-                      · {entry.track.artist}
-                    </span>
-                  </button>
-                  <span className="font-mono text-[11px] text-[var(--text-2)] shrink-0">
-                    {entry.plays}x
-                  </span>
-                </div>
-              ))}
+              {analytics.topTracks.slice(0, 5).map((entry, idx) => {
+                const maxPlays = Math.max(1, analytics.topTracks[0]?.plays ?? 1);
+                const pct = Math.max(12, Math.round((entry.plays / maxPlays) * 100));
+                return (
+                  <div key={entry.track.id} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => void playTrack(entry.track)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left hover:text-[var(--accent)] cursor-pointer"
+                      >
+                        <span className="font-mono font-semibold text-[var(--text-3)] w-4 shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="truncate font-medium text-[var(--text)]">
+                          {entry.track.title}
+                        </span>
+                        <span className="truncate text-[var(--text-3)] hidden sm:inline">
+                          · {entry.track.artist}
+                        </span>
+                      </button>
+                      <span className="font-mono text-[11px] text-[var(--text-2)] shrink-0">
+                        {entry.plays}x
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden ml-6">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)]/85 transition-all"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
